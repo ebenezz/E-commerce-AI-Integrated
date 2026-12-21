@@ -1,0 +1,80 @@
+"use client";
+
+import React, { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { apiFetch, Order } from "@/lib/api";
+import { useApp } from "@/context/AppContext";
+
+function CheckoutSuccessContent() {
+  const searchParams = useSearchParams();
+  const orderId = searchParams.get("order_id");
+  const sessionId = searchParams.get("session_id");
+  const { token, ready, clearCart, refreshNotifications } = useApp();
+
+  const [order, setOrder] = useState<Order | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!ready || !token || !orderId) return;
+    apiFetch<Order>(
+      `/api/orders/${orderId}/confirm${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`,
+      { method: "POST" },
+      token
+    )
+      .then((o) => {
+        setOrder(o);
+        clearCart();
+        refreshNotifications();
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not confirm order"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, token, orderId, sessionId]);
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16 text-center">
+        <h1 className="text-2xl font-bold text-rose-600">Payment Confirmation Issue</h1>
+        <p className="mt-2 text-sm text-slate-600">{error}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-lg px-4 py-16 text-center">
+      <div className="rounded-2xl border border-emerald-200 bg-white p-8 shadow-sm">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-xl font-bold text-emerald-700">
+          ✓
+        </div>
+        <h1 className="text-2xl font-bold text-slate-900">Payment Successful!</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          {order
+            ? `Order #${order.id} ($${order.total_amount.toFixed(2)}) is confirmed and being prepared.`
+            : "Confirming your Stripe payment..."}
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <Link
+            href="/orders"
+            className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            Track Order
+          </Link>
+          <Link
+            href="/"
+            className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Continue Shopping
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function CheckoutSuccessPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-slate-500">Confirming payment...</div>}>
+      <CheckoutSuccessContent />
+    </Suspense>
+  );
+}
