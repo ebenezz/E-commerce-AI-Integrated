@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiFetch, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import { ProductCard } from "@/components/ProductCard";
 
-export default function ProductDetailPage() {
+function ProductDetailContent() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { user, token, addToCart } = useApp();
@@ -284,5 +284,13 @@ export default function ProductDetailPage() {
         </section>
       )}
     </div>
+  );
+}
+
+export default function ProductDetailPage() {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-6xl p-8 text-slate-500">Loading product...</div>}>
+      <ProductDetailContent />
+    </Suspense>
   );
 }
