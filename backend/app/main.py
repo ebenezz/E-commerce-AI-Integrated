@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.db.database import Base, SessionLocal, engine
 from app.ml.service import ml_service
-from app.routers import ai, auth, messages, ml, notifications, orders, products, reviews
+from app.routers import admin, ai, auth, messages, ml, notifications, orders, products, reviews
 
 settings = get_settings()
 
@@ -45,6 +45,7 @@ app.include_router(notifications.router)
 app.include_router(reviews.router)
 app.include_router(messages.router)
 app.include_router(ai.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/health")

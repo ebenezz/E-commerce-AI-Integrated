@@ -50,6 +50,9 @@ export function Navbar() {
           <Link href="/orders" className="text-slate-700 hover:text-indigo-600">
             Orders
           </Link>
+          <Link href="/messages" className="text-slate-700 hover:text-indigo-600">
+            Messages
+          </Link>
 
           {user?.role === "seller" && (
             <Link href="/seller" className="text-indigo-600 hover:text-indigo-700">

@@ -1,0 +1,124 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { apiFetch } from "@/lib/api";
+import { useApp } from "@/context/AppContext";
+
+interface ChatTurn {
+  role: "user" | "assistant";
+  text: string;
+  productIds?: number[];
+}
+
+export function AiAssistantWidget() {
+  const { token } = useApp();
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [turns, setTurns] = useState<ChatTurn[]>([
+    {
+      role: "assistant",
+      text: "Hi! I'm ShopAI Assistant. Ask me to find products, suggest gifts, or check your orders.",
+    },
+  ]);
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const msg = input.trim();
+    if (!msg || loading) return;
+    setTurns((prev) => [...prev, { role: "user", text: msg }]);
+    setInput("");
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ reply: string; recommended_product_ids: number[] }>(
+        "/api/ai/chat",
+        {
+          method: "POST",
+          body: JSON.stringify({ message: msg }),
+        },
+        token
+      );
+      setTurns((prev) => [
+        ...prev,
+        { role: "assistant", text: res.reply, productIds: res.recommended_product_ids },
+      ]);
+    } catch {
+      setTurns((prev) => [
+        ...prev,
+        { role: "assistant", text: "Sorry, I couldn't reach the AI service right now." },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed bottom-5 right-5 z-50">
+      {open && (
+        <div className="mb-3 flex h-96 w-80 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:w-96">
+          <div className="flex items-center justify-between bg-indigo-600 px-4 py-3 text-white">
+            <span className="text-sm font-bold">ShopAI Shopping Assistant</span>
+            <button type="button" onClick={() => setOpen(false)} className="text-xs font-semibold opacity-90 hover:opacity-100">
+              Close
+            </button>
+          </div>
+
+          <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+            {turns.map((t, idx) => (
+              <div key={idx} className={`flex flex-col ${t.role === "user" ? "items-end" : "items-start"}`}>
+                <div
+                  className={`max-w-[85%] whitespace-pre-line rounded-xl px-3 py-2 ${
+                    t.role === "user" ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-800"
+                  }`}
+                >
+                  {t.text}
+                </div>
+                {t.productIds && t.productIds.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {t.productIds.map((pid) => (
+                      <Link
+                        key={pid}
+                        href={`/products/${pid}`}
+                        onClick={() => setOpen(false)}
+                        className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                      >
+                        View Item #{pid}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            {loading && <p className="text-slate-400">Thinking...</p>}
+          </div>
+
+          <form onSubmit={handleSend} className="flex gap-2 border-t border-slate-200 p-2.5">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask ShopAI..."
+              className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Send
+            </button>
+          </form>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-indigo-700"
+      >
+        <span>AI Assistant</span>
+      </button>
+    </div>
+  );
+}

@@ -43,6 +43,7 @@ def serialize_product(product: Product, db: Session) -> ProductOut:
 @router.get("", response_model=list[ProductOut])
 def list_products(
     category: Optional[str] = None,
+    seller_id: Optional[int] = None,
     search: Optional[str] = None,
     min_price: Optional[float] = Query(default=None, ge=0),
     max_price: Optional[float] = Query(default=None, ge=0),
@@ -52,6 +53,8 @@ def list_products(
     query = db.query(Product).filter(Product.is_active == True)  # noqa: E712
     if category and category.lower() != "all":
         query = query.filter(Product.category == category)
+    if seller_id is not None:
+        query = query.filter(Product.seller_id == seller_id)
     if min_price is not None:
         query = query.filter(Product.price >= min_price)
     if max_price is not None:

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AppProvider } from "@/context/AppContext";
 import { Navbar } from "@/components/Navbar";
+import { AiAssistantWidget } from "@/components/AiAssistantWidget";
 
 export const metadata: Metadata = {
   title: "ShopAI — AI-Powered Multi-Vendor Marketplace",
@@ -15,6 +16,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AppProvider>
           <Navbar />
           <main className="flex-1">{children}</main>
+          <AiAssistantWidget />
         </AppProvider>
       </body>
     </html>
