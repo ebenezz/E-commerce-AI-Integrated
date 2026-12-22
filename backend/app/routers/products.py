@@ -44,7 +44,7 @@ def serialize_product(product: Product, db: Session) -> ProductOut:
         is_active=product.is_active,
         created_at=product.created_at,
         avg_rating=round(float(avg_rating), 2) if avg_rating is not None else None,
-        review_count=int(review_count or 0),
+        review_count=review_count or 0,
         seller_name=seller_name,
     )
 
