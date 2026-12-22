@@ -1,5 +1,6 @@
 from pathlib import Path
 import random
+import sqlite3
 
 import joblib
 import numpy as np
@@ -8,11 +9,9 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
-from sqlalchemy.orm import Session
 
-from app.db.models import Product
-
-ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
+MODELS_DIR = Path(__file__).resolve().parent
+ARTIFACTS_DIR = MODELS_DIR / "artifacts"
 RECOMMENDER_PATH = ARTIFACTS_DIR / "recommender.joblib"
 PRICE_MODEL_PATH = ARTIFACTS_DIR / "price_model.joblib"
 
@@ -42,7 +41,7 @@ def train_price_model() -> Path:
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     rng = random.Random(42)
 
-    X_rows = []
+    x_rows = []
     y_prices = []
 
     keywords_by_cat = {
@@ -69,10 +68,10 @@ def train_price_model() -> Path:
         noise = rng.uniform(0.92, 1.08)
         final_price = round(max(5.0, price * noise), 2)
 
-        X_rows.append([cat, cond, tier, title])
+        x_rows.append([cat, cond, tier, title])
         y_prices.append(final_price)
 
-    X = np.array(X_rows, dtype=object)
+    features = np.array(x_rows, dtype=object)
     y = np.array(y_prices, dtype=float)
 
     preprocessor = ColumnTransformer(
@@ -85,31 +84,32 @@ def train_price_model() -> Path:
     pipeline = Pipeline(
         steps=[
             ("preprocessor", preprocessor),
-            ("regressor", RandomForestRegressor(n_estimators=80, random_state=42, n_jobs=-1)),
-        ]
+            (
+                "regressor",
+                RandomForestRegressor(
+                    n_estimators=80,
+                    min_samples_leaf=1,
+                    max_features=1.0,
+                    random_state=42,
+                    n_jobs=-1,
+                ),
+            ),
+        ],
+        memory=None,
     )
-    pipeline.fit(X, y)
+    pipeline.fit(features, y)
     joblib.dump(pipeline, PRICE_MODEL_PATH)
     return PRICE_MODEL_PATH
 
 
-def train_recommender_model(db: Session) -> Path:
-    """Train Model 1: TF-IDF content & smart search vectorizer on active products."""
+def train_recommender_from_items(items: list[tuple[int, str]]) -> Path:
+    """Train Model 1: TF-IDF content & smart search vectorizer from (product_id, text) pairs."""
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-    products = db.query(Product).filter(Product.is_active == True).all()  # noqa: E712
-
-    product_ids = []
-    corpus = []
-    for p in products:
-        text = f"{p.title} {p.category} {p.tags} {p.brand_tier} {p.description}"
-        product_ids.append(p.id)
-        corpus.append(text)
+    product_ids = [pid for pid, _ in items]
+    corpus = [text for _, text in items]
 
     vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=3000)
-    if corpus:
-        matrix = vectorizer.fit_transform(corpus)
-    else:
-        matrix = None
+    matrix = vectorizer.fit_transform(corpus) if corpus else None
 
     artifact = {
         "vectorizer": vectorizer,
@@ -118,3 +118,21 @@ def train_recommender_model(db: Session) -> Path:
     }
     joblib.dump(artifact, RECOMMENDER_PATH)
     return RECOMMENDER_PATH
+
+
+if __name__ == "__main__":
+    p_path = train_price_model()
+    print(f"Trained price model -> {p_path}")
+
+    db_path = MODELS_DIR.parent / "backend" / "ecommerce.db"
+    if db_path.exists():
+        conn = sqlite3.connect(db_path)
+        rows = conn.execute(
+            "SELECT id, title, category, tags, brand_tier, description FROM products WHERE is_active = 1"
+        ).fetchall()
+        conn.close()
+        items = [(r[0], f"{r[1]} {r[2]} {r[3]} {r[4]} {r[5]}") for r in rows]
+        r_path = train_recommender_from_items(items)
+        print(f"Trained recommender on {len(items)} products -> {r_path}")
+    else:
+        print("No backend/ecommerce.db found yet; recommender will be built on seed/startup.")

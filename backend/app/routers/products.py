@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
@@ -7,18 +7,27 @@ from sqlalchemy.orm import Session
 from app.core.security import require_roles
 from app.db.database import get_db
 from app.db.models import Product, Review, User, UserRole
-from app.ml.service import ml_service
 from app.schemas.schemas import ProductCreate, ProductOut, ProductUpdate
+from models.predictor import ml_predictor
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
 
+def get_active_product_items(db: Session) -> list[tuple[int, str]]:
+    active = db.query(Product).filter(Product.is_active == True).all()  # noqa: E712
+    return [
+        (int(p.id), f"{p.title} {p.category} {p.tags} {p.brand_tier} {p.description}")
+        for p in active
+    ]
+
+
 def serialize_product(product: Product, db: Session) -> ProductOut:
-    avg_rating, review_count = (
+    stats = (
         db.query(func.avg(Review.rating), func.count(Review.id))
         .filter(Review.product_id == product.id)
         .first()
     )
+    avg_rating, review_count = stats if stats is not None else (None, 0)
     seller_name = product.seller.store_name or product.seller.full_name if product.seller else None
     return ProductOut(
         id=product.id,
@@ -42,13 +51,13 @@ def serialize_product(product: Product, db: Session) -> ProductOut:
 
 @router.get("", response_model=list[ProductOut])
 def list_products(
+    db: Annotated[Session, Depends(get_db)],
     category: Optional[str] = None,
     seller_id: Optional[int] = None,
     search: Optional[str] = None,
-    min_price: Optional[float] = Query(default=None, ge=0),
-    max_price: Optional[float] = Query(default=None, ge=0),
-    limit: int = Query(default=40, le=100),
-    db: Session = Depends(get_db),
+    min_price: Annotated[Optional[float], Query(ge=0)] = None,
+    max_price: Annotated[Optional[float], Query(ge=0)] = None,
+    limit: Annotated[int, Query(le=100)] = 40,
 ):
     query = db.query(Product).filter(Product.is_active == True)  # noqa: E712
     if category and category.lower() != "all":
@@ -73,13 +82,13 @@ def list_products(
 
 @router.get("/search/smart", response_model=list[ProductOut])
 def smart_search_products(
-    q: str = Query(min_length=1),
-    limit: int = Query(default=12, le=40),
-    db: Session = Depends(get_db),
+    q: Annotated[str, Query(min_length=1)],
+    db: Annotated[Session, Depends(get_db)],
+    limit: Annotated[int, Query(le=40)] = 12,
 ):
-    scored = ml_service.smart_search(q, db, limit=limit)
+    scored = ml_predictor.smart_search(q, limit=limit)
     if not scored:
-        return list_products(search=q, limit=limit, db=db)
+        return list_products(db=db, search=q, limit=limit)
 
     id_order = {pid: idx for idx, (pid, _) in enumerate(scored)}
     products = (
@@ -91,8 +100,12 @@ def smart_search_products(
     return [serialize_product(p, db) for p in products]
 
 
-@router.get("/{product_id}", response_model=ProductOut)
-def get_product(product_id: int, db: Session = Depends(get_db)):
+@router.get(
+    "/{product_id}",
+    response_model=ProductOut,
+    responses={404: {"description": "Product not found"}},
+)
+def get_product(product_id: int, db: Annotated[Session, Depends(get_db)]):
     product = db.query(Product).filter(Product.id == product_id).first()
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
@@ -102,10 +115,10 @@ def get_product(product_id: int, db: Session = Depends(get_db)):
 @router.get("/{product_id}/similar", response_model=list[ProductOut])
 def get_similar_products(
     product_id: int,
-    limit: int = Query(default=4, le=12),
-    db: Session = Depends(get_db),
+    db: Annotated[Session, Depends(get_db)],
+    limit: Annotated[int, Query(le=12)] = 4,
 ):
-    scored = ml_service.similar_products(product_id, db, limit=limit)
+    scored = ml_predictor.similar_products(product_id, limit=limit)
     if not scored:
         return []
     id_order = {pid: idx for idx, (pid, _) in enumerate(scored)}
@@ -121,8 +134,8 @@ def get_similar_products(
 @router.post("", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
 def create_product(
     payload: ProductCreate,
-    current_user: User = Depends(require_roles(UserRole.SELLER, UserRole.ADMIN)),
-    db: Session = Depends(get_db),
+    current_user: Annotated[User, Depends(require_roles(UserRole.SELLER, UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
 ):
     product = Product(
         seller_id=current_user.id,
@@ -139,16 +152,20 @@ def create_product(
     db.add(product)
     db.commit()
     db.refresh(product)
-    ml_service.refresh_recommender(db)
+    ml_predictor.refresh_recommender(get_active_product_items(db))
     return serialize_product(product, db)
 
 
-@router.patch("/{product_id}", response_model=ProductOut)
+@router.patch(
+    "/{product_id}",
+    response_model=ProductOut,
+    responses={403: {"description": "Not your product"}, 404: {"description": "Product not found"}},
+)
 def update_product(
     product_id: int,
     payload: ProductUpdate,
-    current_user: User = Depends(require_roles(UserRole.SELLER, UserRole.ADMIN)),
-    db: Session = Depends(get_db),
+    current_user: Annotated[User, Depends(require_roles(UserRole.SELLER, UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
 ):
     product = db.query(Product).filter(Product.id == product_id).first()
     if not product:
@@ -161,5 +178,5 @@ def update_product(
 
     db.commit()
     db.refresh(product)
-    ml_service.refresh_recommender(db)
+    ml_predictor.refresh_recommender(get_active_product_items(db))
     return serialize_product(product, db)

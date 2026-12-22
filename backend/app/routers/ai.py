@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import func
@@ -6,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.security import get_optional_user, require_roles
 from app.db.database import get_db
 from app.db.models import Order, Product, ProductCondition, User, UserRole
-from app.ml.service import ml_service
+from models.predictor import ml_predictor
 from app.services.ai_service import (
     generate_admin_summary,
     generate_chat_reply,
@@ -59,10 +61,10 @@ class TranslateResponse(BaseModel):
 @router.post("/chat", response_model=AIChatResponse)
 def ai_chat(
     payload: AIChatRequest,
-    current_user: User | None = Depends(get_optional_user),
-    db: Session = Depends(get_db),
+    current_user: Annotated[User | None, Depends(get_optional_user)],
+    db: Annotated[Session, Depends(get_db)],
 ):
-    scored = ml_service.smart_search(payload.message, db, limit=3)
+    scored = ml_predictor.smart_search(payload.message, limit=3)
     pids = [pid for pid, _ in scored]
     products = db.query(Product).filter(Product.id.in_(pids)).all() if pids else []
     catalog_ctx = "\n".join([f"- {p.title} (${p.price:.2f}, {p.category})" for p in products]) or "None"
@@ -88,7 +90,7 @@ def ai_chat(
 @router.post("/listing-helper", response_model=ListingHelperResponse)
 def listing_helper(payload: ListingHelperRequest):
     desc, tags, provider = generate_listing_copy(payload.title, payload.category, payload.condition.value)
-    price_info = ml_service.predict_price(
+    price_info = ml_predictor.predict_price(
         category=payload.category,
         condition=payload.condition.value,
         brand_tier=payload.brand_tier,
@@ -117,8 +119,8 @@ def translate(payload: TranslateRequest):
 
 @router.get("/admin-insights")
 def admin_insights(
-    _: User = Depends(require_roles(UserRole.ADMIN)),
-    db: Session = Depends(get_db),
+    _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
 ):
     total_revenue = db.query(func.coalesce(func.sum(Order.total_amount), 0.0)).scalar() or 0.0
     total_orders = db.query(func.count(Order.id)).scalar() or 0

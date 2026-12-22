@@ -1,6 +1,13 @@
-from app.core.security import hash_password
-from app.db.database import Base, SessionLocal, engine
-from app.db.models import (
+from pathlib import Path
+import sys
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from app.core.security import hash_password  # noqa: E402
+from app.db.database import Base, SessionLocal, engine  # noqa: E402
+from app.db.models import (  # noqa: E402
     Message,
     Notification,
     Order,
@@ -12,8 +19,11 @@ from app.db.models import (
     User,
     UserRole,
 )
-from app.ml.train_models import train_price_model, train_recommender_model
+from models.predictor import ml_predictor  # noqa: E402
 
+
+CAT_HOME = "Home & Living"
+CAT_SPORTS = "Sports & Outdoors"
 
 SAMPLE_PRODUCTS = [
     ("Noise-Cancelling Wireless Headphones", "Over-ear ANC headphones with 35h battery life and USB-C fast charging.", "Electronics", ProductCondition.NEW, "premium", 249.99, 18, "wireless,audio,anc,headphones", "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600"),
@@ -23,18 +33,28 @@ SAMPLE_PRODUCTS = [
     ("Minimalist Leather Jacket", "Full-grain genuine leather biker jacket with tailored modern fit.", "Fashion", ProductCondition.NEW, "premium", 289.00, 9, "leather,jacket,fashion,outerwear", "https://images.unsplash.com/photo-1551028719-00167b16eac5?w=600"),
     ("Everyday Canvas Sneakers", "Breathable organic cotton sneakers with cushioned rubber sole.", "Fashion", ProductCondition.NEW, "standard", 68.00, 40, "sneakers,shoes,cotton,casual", "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600"),
     ("Classic Denim Overshirt", "Heavyweight washed denim overshirt suitable for layering.", "Fashion", ProductCondition.LIKE_NEW, "budget", 42.00, 25, "denim,shirt,casual,layering", "https://images.unsplash.com/photo-1576995853123-5a10305d93c0?w=600"),
-    ("Ergonomic Mesh Office Chair", "Adjustable lumbar support, breathable mesh back, and 3D armrests.", "Home & Living", ProductCondition.NEW, "premium", 349.00, 12, "chair,ergonomic,desk,office", "https://images.unsplash.com/photo-1580480055273-228ff5388ef8?w=600"),
-    ("Barista Espresso Machine", "15-bar stainless steel espresso maker with built-in steam wand.", "Home & Living", ProductCondition.NEW, "premium", 429.00, 7, "espresso,coffee,kitchen,barista", "https://images.unsplash.com/photo-1517668808822-9ebb02f2a0e6?w=600"),
-    ("Warm LED Desk Lamp", "Dimmable minimalist aluminum desk lamp with USB charging port.", "Home & Living", ProductCondition.NEW, "budget", 39.00, 35, "lamp,led,desk,minimal", "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=600"),
-    ("Handcrafted Ceramic Pour-Over Set", "Matte stoneware coffee dripper and matching carafe.", "Home & Living", ProductCondition.NEW, "standard", 54.00, 20, "ceramic,coffee,kitchen,handmade", "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=600"),
-    ("Carbon Trail Running Shoes", "Lightweight trail runners with Vibram grip and carbon plate.", "Sports & Outdoors", ProductCondition.NEW, "premium", 165.00, 14, "running,trail,shoes,carbon", "https://images.unsplash.com/photo-1539185441755-769473a23570?w=600"),
-    ("Eco-Grip Cork Yoga Mat", "Non-slip natural cork and rubber yoga mat with carrying strap.", "Sports & Outdoors", ProductCondition.NEW, "standard", 62.00, 30, "yoga,fitness,mat,eco", "https://images.unsplash.com/photo-1601925260368-ae2f83cf8b7f?w=600"),
-    ("Ultralight 2-Person Camping Tent", "Weatherproofripstop nylon tent with aluminum poles.", "Sports & Outdoors", ProductCondition.GOOD, "standard", 145.00, 5, "camping,tent,outdoor,hiking", "https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?w=600"),
+    ("Ergonomic Mesh Office Chair", "Adjustable lumbar support, breathable mesh back, and 3D armrests.", CAT_HOME, ProductCondition.NEW, "premium", 349.00, 12, "chair,ergonomic,desk,office", "https://images.unsplash.com/photo-1580480055273-228ff5388ef8?w=600"),
+    ("Barista Espresso Machine", "15-bar stainless steel espresso maker with built-in steam wand.", CAT_HOME, ProductCondition.NEW, "premium", 429.00, 7, "espresso,coffee,kitchen,barista", "https://images.unsplash.com/photo-1517668808822-9ebb02f2a0e6?w=600"),
+    ("Warm LED Desk Lamp", "Dimmable minimalist aluminum desk lamp with USB charging port.", CAT_HOME, ProductCondition.NEW, "budget", 39.00, 35, "lamp,led,desk,minimal", "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=600"),
+    ("Handcrafted Ceramic Pour-Over Set", "Matte stoneware coffee dripper and matching carafe.", CAT_HOME, ProductCondition.NEW, "standard", 54.00, 20, "ceramic,coffee,kitchen,handmade", "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=600"),
+    ("Carbon Trail Running Shoes", "Lightweight trail runners with Vibram grip and carbon plate.", CAT_SPORTS, ProductCondition.NEW, "premium", 165.00, 14, "running,trail,shoes,carbon", "https://images.unsplash.com/photo-1539185441755-769473a23570?w=600"),
+    ("Eco-Grip Cork Yoga Mat", "Non-slip natural cork and rubber yoga mat with carrying strap.", CAT_SPORTS, ProductCondition.NEW, "standard", 62.00, 30, "yoga,fitness,mat,eco", "https://images.unsplash.com/photo-1601925260368-ae2f83cf8b7f?w=600"),
+    ("Ultralight 2-Person Camping Tent", "Weatherproofripstop nylon tent with aluminum poles.", CAT_SPORTS, ProductCondition.GOOD, "standard", 145.00, 5, "camping,tent,outdoor,hiking", "https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?w=600"),
     ("Designing Data-Intensive Apps", "Comprehensive engineering guide to distributed systems and storage.", "Books", ProductCondition.NEW, "standard", 44.00, 50, "programming,systems,book,engineering", "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600"),
     ("AI Product Builder Handbook", "Practical playbook for shipping LLM and ML-powered products.", "Books", ProductCondition.NEW, "standard", 29.00, 45, "ai,product,book,business", "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=600"),
     ("Brand Identity & Logo Design", "Complete custom brand kit: 3 logo concepts, palette, and typography.", "Services", ProductCondition.NEW, "standard", 180.00, 99, "design,logo,branding,service", "https://images.unsplash.com/photo-1561070791-2526d30994b5?w=600"),
     ("Full-Stack MVP Code Audit", "2-hour architecture, security, and performance review for web apps.", "Services", ProductCondition.NEW, "premium", 250.00, 99, "consulting,audit,code,service", "https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=600"),
 ]
+
+
+def _refresh_ml(db) -> None:
+    active = db.query(Product).filter(Product.is_active == True).all()  # noqa: E712
+    items = [
+        (int(p.id), f"{p.title} {p.category} {p.tags} {p.brand_tier} {p.description}")
+        for p in active
+    ]
+    ml_predictor.ensure_models(items)
+    ml_predictor.refresh_recommender(items)
 
 
 def seed_database() -> None:
@@ -43,8 +63,7 @@ def seed_database() -> None:
     try:
         if db.query(User).count() > 0:
             print("Database already seeded. Refreshing ML models...")
-            train_price_model()
-            train_recommender_model(db)
+            _refresh_ml(db)
             return
 
         admin = User(
@@ -149,8 +168,7 @@ def seed_database() -> None:
         )
         db.commit()
 
-        train_price_model()
-        train_recommender_model(db)
+        _refresh_ml(db)
         print("Seeded database and trained both ML models successfully.")
     finally:
         db.close()

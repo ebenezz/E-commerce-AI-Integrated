@@ -5,7 +5,7 @@ backend/__pycache__/
 *.pyc
 backend/*.db
 backend/.env
-backend/app/ml/artifacts/*.joblib
+models/artifacts/*.joblib
 
 # Frontend
 frontend/node_modules/

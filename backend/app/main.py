@@ -1,12 +1,19 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
+import sys
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import get_settings
-from app.db.database import Base, SessionLocal, engine
-from app.ml.service import ml_service
-from app.routers import admin, ai, auth, messages, ml, notifications, orders, products, reviews
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from app.core.config import get_settings  # noqa: E402
+from app.db.database import Base, SessionLocal, engine  # noqa: E402
+from app.db.models import Product  # noqa: E402
+from app.routers import admin, ai, auth, messages, ml, notifications, orders, products, reviews  # noqa: E402
+from models.predictor import ml_predictor  # noqa: E402
 
 settings = get_settings()
 
@@ -16,7 +23,12 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
-        ml_service.ensure_models(db)
+        active = db.query(Product).filter(Product.is_active == True).all()  # noqa: E712
+        items = [
+            (int(p.id), f"{p.title} {p.category} {p.tags} {p.brand_tier} {p.description}")
+            for p in active
+        ]
+        ml_predictor.ensure_models(items)
     finally:
         db.close()
     yield

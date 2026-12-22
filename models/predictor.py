@@ -1,27 +1,27 @@
 import joblib
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
-from sqlalchemy.orm import Session
 
-from app.db.models import Order, OrderItem, Product, User
-from app.ml.train_models import (
+from models.train import (
     PRICE_MODEL_PATH,
     RECOMMENDER_PATH,
     train_price_model,
-    train_recommender_model,
+    train_recommender_from_items,
 )
 
 
-class MLService:
-    def __init__(self):
+class MLPredictor:
+    """Pure ML inference & model management (decoupled from web/database layer)."""
+
+    def __init__(self) -> None:
         self._price_model = None
         self._recommender = None
 
-    def ensure_models(self, db: Session) -> None:
+    def ensure_models(self, active_product_items: list[tuple[int, str]] | None = None) -> None:
         if not PRICE_MODEL_PATH.exists():
             train_price_model()
-        if not RECOMMENDER_PATH.exists():
-            train_recommender_model(db)
+        if not RECOMMENDER_PATH.exists() and active_product_items is not None:
+            train_recommender_from_items(active_product_items)
         self.reload_models()
 
     def reload_models(self) -> None:
@@ -30,8 +30,8 @@ class MLService:
         if RECOMMENDER_PATH.exists():
             self._recommender = joblib.load(RECOMMENDER_PATH)
 
-    def refresh_recommender(self, db: Session) -> None:
-        train_recommender_model(db)
+    def refresh_recommender(self, active_product_items: list[tuple[int, str]]) -> None:
+        train_recommender_from_items(active_product_items)
         self._recommender = joblib.load(RECOMMENDER_PATH)
 
     def predict_price(self, category: str, condition: str, brand_tier: str, title: str) -> dict:
@@ -40,8 +40,8 @@ class MLService:
                 train_price_model()
             self._price_model = joblib.load(PRICE_MODEL_PATH)
 
-        X = np.array([[category, condition, brand_tier, title or category]], dtype=object)
-        predicted = float(self._price_model.predict(X)[0])
+        features = np.array([[category, condition, brand_tier, title or category]], dtype=object)
+        predicted = float(self._price_model.predict(features)[0])
         suggested = round(predicted, 2)
         return {
             "suggested_price": suggested,
@@ -50,8 +50,9 @@ class MLService:
             "model": "RandomForestRegressor",
         }
 
-    def smart_search(self, query: str, db: Session, limit: int = 12) -> list[tuple[int, float]]:
-        self.ensure_models(db)
+    def smart_search(self, query: str, limit: int = 12) -> list[tuple[int, float]]:
+        if self._recommender is None:
+            self.reload_models()
         if not self._recommender or self._recommender["matrix"] is None or not query.strip():
             return []
 
@@ -63,7 +64,7 @@ class MLService:
         scores = cosine_similarity(q_vec, matrix).flatten()
         ranked_idx = np.argsort(scores)[::-1]
 
-        results = []
+        results: list[tuple[int, float]] = []
         for idx in ranked_idx:
             score = float(scores[idx])
             if score > 0.01:
@@ -72,8 +73,9 @@ class MLService:
                 break
         return results
 
-    def similar_products(self, product_id: int, db: Session, limit: int = 4) -> list[tuple[int, float]]:
-        self.ensure_models(db)
+    def similar_products(self, product_id: int, limit: int = 4) -> list[tuple[int, float]]:
+        if self._recommender is None:
+            self.reload_models()
         if not self._recommender or self._recommender["matrix"] is None:
             return []
 
@@ -86,7 +88,7 @@ class MLService:
         scores = cosine_similarity(matrix[idx], matrix).flatten()
         ranked_idx = np.argsort(scores)[::-1]
 
-        results = []
+        results: list[tuple[int, float]] = []
         for i in ranked_idx:
             pid = product_ids[i]
             if pid == product_id:
@@ -96,34 +98,30 @@ class MLService:
                 break
         return results
 
-    def recommend_for_user(self, user: User | None, db: Session, limit: int = 6) -> list[tuple[int, float, str]]:
-        self.ensure_models(db)
+    def recommend_for_bought(
+        self,
+        bought_ids: list[int],
+        fallback_ids: list[int],
+        limit: int = 6,
+    ) -> list[tuple[int, float, str]]:
+        if self._recommender is None:
+            self.reload_models()
         if not self._recommender or self._recommender["matrix"] is None:
-            return []
+            return [(pid, 1.0, "Popular pick") for pid in fallback_ids[:limit]]
 
         product_ids = self._recommender["product_ids"]
         matrix = self._recommender["matrix"]
+        valid_bought = [pid for pid in bought_ids if pid in product_ids]
 
-        # Find user's past purchased product IDs
-        bought_ids: list[int] = []
-        if user is not None:
-            rows = (
-                db.query(OrderItem.product_id)
-                .join(Order, Order.id == OrderItem.order_id)
-                .filter(Order.buyer_id == user.id)
-                .all()
-            )
-            bought_ids = [r[0] for r in rows if r[0] in product_ids]
-
-        if bought_ids:
-            indices = [product_ids.index(pid) for pid in bought_ids]
+        if valid_bought:
+            indices = [product_ids.index(pid) for pid in valid_bought]
             user_profile = np.asarray(matrix[indices].mean(axis=0))
             scores = cosine_similarity(user_profile, matrix).flatten()
             ranked_idx = np.argsort(scores)[::-1]
-            results = []
+            results: list[tuple[int, float, str]] = []
             for i in ranked_idx:
                 pid = product_ids[i]
-                if pid in bought_ids:
+                if pid in valid_bought:
                     continue
                 results.append((pid, round(float(scores[i]), 4), "Based on your order history"))
                 if len(results) >= limit:
@@ -131,15 +129,7 @@ class MLService:
             if results:
                 return results
 
-        # Cold-start fallback: top diverse products
-        products = (
-            db.query(Product)
-            .filter(Product.is_active == True)  # noqa: E712
-            .order_by(Product.created_at.desc())
-            .limit(limit)
-            .all()
-        )
-        return [(p.id, 1.0, "Popular pick") for p in products]
+        return [(pid, 1.0, "Popular pick") for pid in fallback_ids[:limit]]
 
 
-ml_service = MLService()
+ml_predictor = MLPredictor()
