@@ -69,19 +69,12 @@ export function Navbar() {
         </form>
 
         <nav className="flex items-center gap-2.5 text-sm font-medium">
-          <Link href="/orders" className="text-slate-600 hover:text-[#5B21B6] lg:hidden">
-            Orders
-          </Link>
-          <Link href="/messages" className="text-slate-600 hover:text-[#5B21B6] lg:hidden">
-            Chat
-          </Link>
-
           <Link
             href="/cart"
-            className="relative flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-slate-700 hover:border-[#5B21B6]/40 hover:bg-slate-50 transition"
+            className="relative hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-slate-700 hover:border-[#5B21B6]/40 hover:bg-slate-50 transition md:flex"
           >
             <CartIcon className="h-4 w-4 text-slate-600" />
-            <span className="hidden sm:inline">Cart</span>
+            <span>Cart</span>
             {totalItems > 0 && (
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#5B21B6] px-1.5 text-[11px] font-bold text-white">
                 {totalItems}
@@ -142,6 +135,26 @@ export function Navbar() {
           )}
         </nav>
       </div>
+
+      {/* Mobile Search Bar */}
+      <form onSubmit={handleSearch} className="border-t border-slate-100 px-4 py-2.5 md:hidden">
+        <div className="relative flex w-full">
+          <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Smart AI search..."
+            className="w-full rounded-l-full border border-slate-200 bg-slate-50 py-1.5 pl-10 pr-3 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+          />
+          <button
+            type="submit"
+            className="rounded-r-full bg-[#5B21B6] px-4 py-1.5 text-xs font-semibold text-white"
+          >
+            Search
+          </button>
+        </div>
+      </form>
     </header>
   );
 }

@@ -4,6 +4,7 @@ import { AppProvider } from "@/context/AppContext";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { AiAssistantWidget } from "@/components/AiAssistantWidget";
+import { MobileBottomNav } from "@/components/MobileBottomNav";
 
 export const metadata: Metadata = {
   title: "ShopAI — AI-Powered Multi-Vendor Marketplace",
@@ -16,8 +17,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 font-sans">
         <AppProvider>
           <Navbar />
-          <main className="flex-1">{children}</main>
+          <main className="flex-1 pb-20 md:pb-0">{children}</main>
           <Footer />
+          <MobileBottomNav />
           <AiAssistantWidget />
         </AppProvider>
       </body>

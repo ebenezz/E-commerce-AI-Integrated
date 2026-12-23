@@ -41,7 +41,7 @@ export function DashboardShell({
               </h2>
             </div>
 
-            <nav className="flex flex-wrap gap-2 lg:flex-col lg:gap-1.5">
+            <nav className="flex flex-nowrap gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:pb-0">
               {items.map((item) => {
                 const active = item.id === activeId;
                 return (
@@ -49,7 +49,7 @@ export function DashboardShell({
                     key={item.id}
                     type="button"
                     onClick={() => onSelect(item.id)}
-                    className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition lg:w-full ${
+                    className={`flex shrink-0 items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition lg:w-full ${
                       active
                         ? "bg-[#5B21B6] text-white shadow-sm"
                         : "text-slate-300 hover:bg-white/10 hover:text-white"

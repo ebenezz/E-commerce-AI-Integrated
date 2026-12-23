@@ -185,7 +185,7 @@ function StorefrontContent() {
               View All →
             </a>
           </div>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {recommendations.map((rec) => (
               <ProductCard key={rec.product.id} product={rec.product} badge={rec.reason} />
             ))}
@@ -253,7 +253,7 @@ function StorefrontContent() {
         )}
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {[1, 2, 3, 4, 5].map((n) => (
               <div key={n} className="h-72 animate-pulse rounded-2xl bg-slate-200" />
             ))}
@@ -264,7 +264,7 @@ function StorefrontContent() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {paginatedProducts.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}

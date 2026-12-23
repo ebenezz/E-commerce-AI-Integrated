@@ -280,7 +280,7 @@ function ProductDetailContent() {
       {similar.length > 0 && (
         <section>
           <h2 className="mb-4 text-xl font-bold text-slate-900">Similar Products (ML)</h2>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {similar.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
