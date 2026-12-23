@@ -49,7 +49,7 @@ export default function CartPage() {
         <p className="mt-2 text-sm text-slate-500">Explore our AI-curated marketplace to add items.</p>
         <Link
           href="/"
-          className="mt-6 inline-block rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
+          className="mt-6 inline-block rounded-full bg-[#5B21B6] px-6 py-3 text-sm font-semibold text-white hover:bg-[#4C1D95]"
         >
           Browse Marketplace
         </Link>
@@ -58,7 +58,7 @@ export default function CartPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
+    <div className="w-full px-4 py-8 sm:px-8 lg:px-12">
       <h1 className="mb-6 text-2xl font-bold text-slate-900">Shopping Cart</h1>
 
       <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
@@ -129,9 +129,9 @@ export default function CartPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="w-full rounded-full bg-[#5B21B6] py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#4C1D95] disabled:opacity-50 transition"
           >
-            {loading ? "Redirecting to Stripe..." : "Pay with Stripe"}
+            {loading ? "Redirecting to Stripe..." : "Proceed to Stripe Checkout →"}
           </button>
         </form>
       </div>

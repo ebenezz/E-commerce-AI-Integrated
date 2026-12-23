@@ -40,7 +40,7 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 space-y-6">
+    <div className="w-full px-4 py-8 space-y-6 sm:px-8 lg:px-12">
       <h1 className="text-2xl font-bold text-slate-900">Order Tracking</h1>
 
       {orders.length === 0 ? (
@@ -59,7 +59,7 @@ export default function OrdersPage() {
                     <span className="ml-3 text-xs text-slate-500">Ship to: {order.shipping_address}</span>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold uppercase text-indigo-700">
+                    <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold uppercase text-[#5B21B6]">
                       {order.status}
                     </span>
                     <span className="font-bold text-slate-900">${order.total_amount.toFixed(2)}</span>
@@ -71,8 +71,8 @@ export default function OrdersPage() {
                   {STEPS.map((s, idx) => (
                     <div
                       key={s}
-                      className={`rounded-lg py-1.5 font-semibold capitalize ${
-                        idx <= stepIdx ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-400"
+                      className={`rounded-full py-1.5 font-semibold capitalize ${
+                        idx <= stepIdx ? "bg-[#5B21B6] text-white" : "bg-slate-100 text-slate-400"
                       }`}
                     >
                       {s}

@@ -78,7 +78,7 @@ export default function MessagesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
+    <div className="w-full px-4 py-8 sm:px-8 lg:px-12">
       <h1 className="mb-6 text-2xl font-bold text-slate-900">Buyer–Seller Messages</h1>
 
       {threads.length === 0 ? (

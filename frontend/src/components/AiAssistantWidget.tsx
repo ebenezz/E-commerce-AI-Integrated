@@ -19,7 +19,7 @@ export function AiAssistantWidget() {
   const [turns, setTurns] = useState<ChatTurn[]>([
     {
       role: "assistant",
-      text: "Hi! I'm ShopAI Assistant. Ask me to find products, suggest gifts, or check your orders.",
+      text: "Hi! I'm ShopAI Assistant. Ask me to find products, compare options, or check your orders.",
     },
   ]);
 
@@ -57,8 +57,8 @@ export function AiAssistantWidget() {
     <div className="fixed bottom-5 right-5 z-50">
       {open && (
         <div className="mb-3 flex h-96 w-80 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:w-96">
-          <div className="flex items-center justify-between bg-indigo-600 px-4 py-3 text-white">
-            <span className="text-sm font-bold">ShopAI Shopping Assistant</span>
+          <div className="flex items-center justify-between bg-gradient-to-r from-[#0B0F19] via-[#1E1B4B] to-[#5B21B6] px-4 py-3 text-white">
+            <span className="text-sm font-bold">ShopAI Assistant</span>
             <button type="button" onClick={() => setOpen(false)} className="text-xs font-semibold opacity-90 hover:opacity-100">
               Close
             </button>
@@ -68,20 +68,20 @@ export function AiAssistantWidget() {
             {turns.map((t, idx) => (
               <div key={idx} className={`flex flex-col ${t.role === "user" ? "items-end" : "items-start"}`}>
                 <div
-                  className={`max-w-[85%] whitespace-pre-line rounded-xl px-3 py-2 ${
-                    t.role === "user" ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-800"
+                  className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3.5 py-2 ${
+                    t.role === "user" ? "bg-[#5B21B6] text-white" : "bg-slate-100 text-slate-800"
                   }`}
                 >
                   {t.text}
                 </div>
                 {t.productIds && t.productIds.length > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-1.5">
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {t.productIds.map((pid) => (
                       <Link
                         key={pid}
                         href={`/products/${pid}`}
                         onClick={() => setOpen(false)}
-                        className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                        className="rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#5B21B6] hover:bg-violet-100"
                       >
                         View Item #{pid}
                       </Link>
@@ -99,12 +99,12 @@ export function AiAssistantWidget() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask ShopAI..."
-              className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+              className="flex-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
             />
             <button
               type="submit"
               disabled={loading}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="rounded-full bg-[#5B21B6] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#4C1D95]"
             >
               Send
             </button>
@@ -115,7 +115,7 @@ export function AiAssistantWidget() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-indigo-700"
+        className="flex items-center gap-2 rounded-full bg-gradient-to-r from-[#5B21B6] to-[#4F46E5] px-5 py-3 text-sm font-semibold text-white shadow-lg hover:opacity-95 transition"
       >
         <span>AI Assistant</span>
       </button>

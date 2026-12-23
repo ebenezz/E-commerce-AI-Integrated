@@ -104,7 +104,7 @@ function ProductDetailContent() {
   if (!product) return <div className="mx-auto max-w-6xl p-8 text-rose-600">Product not found.</div>;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 space-y-12">
+    <div className="w-full px-4 py-8 space-y-12 sm:px-8 lg:px-12">
       <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
           {product.image_url ? (
@@ -115,7 +115,7 @@ function ProductDetailContent() {
         </div>
 
         <div className="flex flex-col space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-indigo-600">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#5B21B6]">
             <span>{product.category}</span>
             <span>•</span>
             <span>{product.condition.replace("_", " ")}</span>
@@ -172,7 +172,7 @@ function ProductDetailContent() {
               type="button"
               disabled={product.stock <= 0}
               onClick={() => addToCart(product, 1)}
-              className="flex-1 rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:bg-slate-300"
+              className="flex-1 rounded-full bg-[#5B21B6] py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#4C1D95] disabled:bg-slate-300 transition"
             >
               Add to Cart
             </button>
@@ -183,7 +183,7 @@ function ProductDetailContent() {
                 addToCart(product, 1);
                 router.push("/cart");
               }}
-              className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              className="rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition"
             >
               Buy Now
             </button>
@@ -265,7 +265,7 @@ function ProductDetailContent() {
           </div>
           <button
             type="submit"
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+            className="rounded-full bg-[#5B21B6] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4C1D95]"
           >
             Submit Review
           </button>
@@ -276,7 +276,7 @@ function ProductDetailContent() {
       {similar.length > 0 && (
         <section>
           <h2 className="mb-4 text-xl font-bold text-slate-900">Similar Products (ML)</h2>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
             {similar.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}

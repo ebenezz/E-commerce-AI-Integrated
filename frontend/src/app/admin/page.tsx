@@ -67,7 +67,7 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 space-y-8">
+    <div className="w-full px-4 py-8 space-y-8 sm:px-8 lg:px-12">
       <h1 className="text-2xl font-bold text-slate-900">Admin Analytics &amp; Moderation</h1>
 
       {insights && (

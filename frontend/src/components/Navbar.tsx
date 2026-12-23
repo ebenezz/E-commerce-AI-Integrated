@@ -21,57 +21,64 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">
-            AI
-          </span>
-          ShopAI
-        </Link>
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+      <div className="flex w-full items-center justify-between gap-4 px-4 py-3.5 sm:px-8 lg:px-12">
+        <div className="flex items-center gap-6">
+          <Link href="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-slate-900">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#5B21B6] to-[#4F46E5] text-xs font-extrabold text-white shadow-sm">
+              AI
+            </span>
+            <span>ShopAI</span>
+          </Link>
+
+          <div className="hidden items-center gap-5 text-sm font-medium text-slate-600 lg:flex">
+            <Link href="/" className="hover:text-[#5B21B6] transition">Home</Link>
+            <Link href="/orders" className="hover:text-[#5B21B6] transition">Orders</Link>
+            <Link href="/messages" className="hover:text-[#5B21B6] transition">Messages</Link>
+            {user?.role === "seller" && (
+              <Link href="/seller" className="font-semibold text-[#5B21B6] hover:text-[#4C1D95]">
+                Seller Hub
+              </Link>
+            )}
+            {user?.role === "admin" && (
+              <Link href="/admin" className="font-semibold text-[#5B21B6] hover:text-[#4C1D95]">
+                Admin
+              </Link>
+            )}
+          </div>
+        </div>
 
         <form onSubmit={handleSearch} className="hidden flex-1 max-w-md md:flex">
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Smart AI search (e.g. wireless noise cancelling)..."
-            className="w-full rounded-l-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            placeholder="Smart AI search (e.g. wireless headphones)..."
+            className="w-full rounded-l-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm focus:border-[#5B21B6] focus:bg-white focus:outline-none"
           />
           <button
             type="submit"
-            className="rounded-r-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+            className="rounded-r-full bg-[#5B21B6] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4C1D95] transition"
           >
             Search
           </button>
         </form>
 
-        <nav className="flex items-center gap-3 text-sm font-medium">
-          <Link href="/orders" className="text-slate-700 hover:text-indigo-600">
+        <nav className="flex items-center gap-2.5 text-sm font-medium">
+          <Link href="/orders" className="text-slate-600 hover:text-[#5B21B6] lg:hidden">
             Orders
           </Link>
-          <Link href="/messages" className="text-slate-700 hover:text-indigo-600">
-            Messages
+          <Link href="/messages" className="text-slate-600 hover:text-[#5B21B6] lg:hidden">
+            Chat
           </Link>
-
-          {user?.role === "seller" && (
-            <Link href="/seller" className="text-indigo-600 hover:text-indigo-700">
-              Seller Hub
-            </Link>
-          )}
-          {user?.role === "admin" && (
-            <Link href="/admin" className="text-indigo-600 hover:text-indigo-700">
-              Admin
-            </Link>
-          )}
 
           <Link
             href="/cart"
-            className="relative rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+            className="relative flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-slate-700 hover:border-[#5B21B6]/40 hover:bg-slate-50 transition"
           >
-            Cart
+            <span>Cart</span>
             {totalItems > 0 && (
-              <span className="ml-1.5 inline-flex items-center justify-center rounded-full bg-indigo-600 px-1.5 py-0.5 text-xs font-bold text-white">
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#5B21B6] px-1.5 text-[11px] font-bold text-white">
                 {totalItems}
               </span>
             )}
@@ -82,19 +89,19 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => setShowNotifs((s) => !s)}
-                className="relative rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-700 hover:bg-slate-50"
+                className="relative rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 transition"
                 aria-label="Notifications"
               >
-                Bell
+                Alerts
                 {unreadCount > 0 && (
-                  <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-xs text-white">
+                  <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
                     {unreadCount}
                   </span>
                 )}
               </button>
               {showNotifs && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl">
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                     Notifications
                   </p>
                   {notifications.length === 0 ? (
@@ -102,7 +109,7 @@ export function Navbar() {
                   ) : (
                     <ul className="max-h-60 space-y-2 overflow-y-auto">
                       {notifications.slice(0, 6).map((n) => (
-                        <li key={n.id} className="rounded-lg bg-slate-50 p-2 text-xs">
+                        <li key={n.id} className="rounded-xl bg-slate-50 p-2.5 text-xs">
                           <p className="font-semibold text-slate-800">{n.title}</p>
                           <p className="text-slate-600">{n.body}</p>
                         </li>
@@ -116,13 +123,13 @@ export function Navbar() {
 
           {user ? (
             <div className="flex items-center gap-2">
-              <span className="hidden text-xs text-slate-500 sm:inline">
-                {user.full_name} ({user.role})
+              <span className="hidden rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-[#5B21B6] sm:inline">
+                {user.full_name}
               </span>
               <button
                 type="button"
                 onClick={logout}
-                className="rounded-lg bg-slate-100 px-3 py-1.5 text-slate-700 hover:bg-slate-200"
+                className="rounded-full bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition"
               >
                 Logout
               </button>
@@ -130,7 +137,7 @@ export function Navbar() {
           ) : (
             <Link
               href="/login"
-              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-white hover:bg-slate-800"
+              className="rounded-full bg-[#5B21B6] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#4C1D95] transition"
             >
               Sign In
             </Link>
