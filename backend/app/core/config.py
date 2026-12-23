@@ -5,15 +5,19 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def _clean_env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip().strip('"').strip("'")
+
+
 class Settings:
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./ecommerce.db")
-    JWT_SECRET: str = os.getenv("JWT_SECRET", "dev-super-secret-change-in-production")
-    JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
-    STRIPE_SECRET_KEY: str = os.getenv("STRIPE_SECRET_KEY", "")
-    STRIPE_WEBHOOK_SECRET: str = os.getenv("STRIPE_WEBHOOK_SECRET", "")
-    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000")
+    DATABASE_URL: str = _clean_env("DATABASE_URL", "sqlite:///./ecommerce.db")
+    JWT_SECRET: str = _clean_env("JWT_SECRET", "dev-super-secret-change-in-production")
+    JWT_ALGORITHM: str = _clean_env("JWT_ALGORITHM", "HS256")
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(_clean_env("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
+    STRIPE_SECRET_KEY: str = _clean_env("STRIPE_SECRET_KEY", "")
+    STRIPE_WEBHOOK_SECRET: str = _clean_env("STRIPE_WEBHOOK_SECRET", "")
+    GEMINI_API_KEY: str = _clean_env("GEMINI_API_KEY", "")
+    FRONTEND_URL: str = _clean_env("FRONTEND_URL", "http://localhost:3000").rstrip("/")
 
 
 @lru_cache
