@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { apiFetch, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import { ProductCard } from "@/components/ProductCard";
+import { Button, Dropdown, Input, Textarea } from "@/components/ui";
 
 function ProductDetailContent() {
   const { id } = useParams<{ id: string }>();
@@ -19,9 +20,12 @@ function ProductDetailContent() {
   const [translated, setTranslated] = useState<{ title: string; description: string; lang: string } | null>(null);
   const [translating, setTranslating] = useState(false);
 
-  const [rating, setRating] = useState(5);
+  const [rating, setRating] = useState("5");
   const [comment, setComment] = useState("");
+  const [reviewError, setReviewError] = useState("");
+
   const [chatText, setChatText] = useState("");
+  const [chatError, setChatError] = useState("");
   const [chatSent, setChatSent] = useState(false);
 
   useEffect(() => {
@@ -66,11 +70,16 @@ function ProductDetailContent() {
       router.push("/login");
       return;
     }
+    if (comment.trim().length < 3) {
+      setReviewError("Please write at least 3 characters.");
+      return;
+    }
+    setReviewError("");
     const created = await apiFetch<Review>(
       `/api/products/${id}/reviews`,
       {
         method: "POST",
-        body: JSON.stringify({ rating, comment }),
+        body: JSON.stringify({ rating: Number(rating), comment: comment.trim() }),
       },
       token
     );
@@ -84,6 +93,11 @@ function ProductDetailContent() {
       router.push("/login");
       return;
     }
+    if (!chatText.trim()) {
+      setChatError("Please enter a message for the seller.");
+      return;
+    }
+    setChatError("");
     await apiFetch(
       "/api/messages",
       {
@@ -91,7 +105,7 @@ function ProductDetailContent() {
         body: JSON.stringify({
           receiver_id: product.seller_id,
           product_id: product.id,
-          content: chatText,
+          content: chatText.trim(),
         }),
       },
       token
@@ -100,8 +114,8 @@ function ProductDetailContent() {
     setChatSent(true);
   };
 
-  if (loading) return <div className="mx-auto max-w-6xl p-8 text-slate-500">Loading product...</div>;
-  if (!product) return <div className="mx-auto max-w-6xl p-8 text-rose-600">Product not found.</div>;
+  if (loading) return <div className="w-full p-8 text-slate-500">Loading product...</div>;
+  if (!product) return <div className="w-full p-8 text-rose-600">Product not found.</div>;
 
   return (
     <div className="w-full px-4 py-8 space-y-12 sm:px-8 lg:px-12">
@@ -146,21 +160,22 @@ function ProductDetailContent() {
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <span className="text-xs font-medium text-slate-500">AI Translate:</span>
             {["Amharic", "Spanish", "French", "Arabic"].map((lang) => (
-              <button
+              <Button
                 key={lang}
                 type="button"
+                size="sm"
+                variant="outline"
                 disabled={translating}
                 onClick={() => handleTranslate(lang)}
-                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 {lang}
-              </button>
+              </Button>
             ))}
             {translated && (
               <button
                 type="button"
                 onClick={() => setTranslated(null)}
-                className="text-xs font-medium text-indigo-600 hover:underline"
+                className="text-xs font-medium text-[#5B21B6] hover:underline"
               >
                 Reset
               </button>
@@ -168,45 +183,43 @@ function ProductDetailContent() {
           </div>
 
           <div className="flex gap-3 pt-2">
-            <button
+            <Button
               type="button"
+              size="lg"
+              className="flex-1"
               disabled={product.stock <= 0}
               onClick={() => addToCart(product, 1)}
-              className="flex-1 rounded-full bg-[#5B21B6] py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#4C1D95] disabled:bg-slate-300 transition"
             >
               Add to Cart
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="lg"
+              variant="outline"
               disabled={product.stock <= 0}
               onClick={() => {
                 addToCart(product, 1);
                 router.push("/cart");
               }}
-              className="rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition"
             >
               Buy Now
-            </button>
+            </Button>
           </div>
 
           {/* Ask Seller */}
-          <form onSubmit={handleAskSeller} className="mt-4 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+          <form noValidate onSubmit={handleAskSeller} className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
             <p className="text-xs font-semibold text-slate-700">Message Seller</p>
-            <div className="flex gap-2">
-              <input
+            <div className="flex items-start gap-2">
+              <Input
                 type="text"
-                required
                 value={chatText}
+                error={chatError}
                 onChange={(e) => setChatText(e.target.value)}
                 placeholder="Ask about warranty, delivery, or specs..."
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
               />
-              <button
-                type="submit"
-                className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-              >
+              <Button type="submit" size="sm">
                 Send
-              </button>
+              </Button>
             </div>
             {chatSent && (
               <p className="text-xs font-medium text-emerald-600">Message sent to seller!</p>
@@ -224,10 +237,10 @@ function ProductDetailContent() {
           ) : (
             <div className="space-y-3">
               {reviews.map((r) => (
-                <div key={r.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                <div key={r.id} className="rounded-2xl border border-slate-200 bg-white p-4">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-900">{r.buyer_name}</span>
-                    <span className="font-bold text-amber-600">{"★".repeat(r.rating)}</span>
+                    <span className="font-bold text-amber-500">{"★".repeat(r.rating)}</span>
                   </div>
                   <p className="mt-1.5 text-sm text-slate-700">{r.comment}</p>
                 </div>
@@ -236,39 +249,30 @@ function ProductDetailContent() {
           )}
         </div>
 
-        <form onSubmit={handleReviewSubmit} className="rounded-xl border border-slate-200 bg-white p-5 space-y-3 h-fit">
+        <form noValidate onSubmit={handleReviewSubmit} className="h-fit rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <h3 className="text-base font-bold text-slate-900">Write a Review</h3>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">Rating</label>
-            <select
-              value={rating}
-              onChange={(e) => setRating(Number(e.target.value))}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              {[5, 4, 3, 2, 1].map((n) => (
-                <option key={n} value={n}>
-                  {n} Stars
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">Comment</label>
-            <textarea
-              required
-              rows={3}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder={user ? "Share your experience..." : "Sign in to leave a review"}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            className="rounded-full bg-[#5B21B6] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4C1D95]"
-          >
-            Submit Review
-          </button>
+          <Dropdown
+            label="Rating"
+            fullWidth
+            value={rating}
+            onChange={setRating}
+            options={[
+              { label: "5 Stars — Excellent", value: "5" },
+              { label: "4 Stars — Good", value: "4" },
+              { label: "3 Stars — Average", value: "3" },
+              { label: "2 Stars — Fair", value: "2" },
+              { label: "1 Star — Poor", value: "1" },
+            ]}
+          />
+          <Textarea
+            label="Comment"
+            rows={3}
+            value={comment}
+            error={reviewError}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={user ? "Share your experience..." : "Sign in to leave a review"}
+          />
+          <Button type="submit">Submit Review</Button>
         </form>
       </section>
 
@@ -289,7 +293,7 @@ function ProductDetailContent() {
 
 export default function ProductDetailPage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-6xl p-8 text-slate-500">Loading product...</div>}>
+    <Suspense fallback={<div className="w-full p-8 text-slate-500">Loading product...</div>}>
       <ProductDetailContent />
     </Suspense>
   );

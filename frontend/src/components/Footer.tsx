@@ -1,7 +1,15 @@
-import React from "react";
-import Link from "next/link";
+"use client";
 
-export function Footer() {
+import React, { Suspense } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+function FooterContent() {
+  const pathname = usePathname();
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/seller")) {
+    return null;
+  }
+
   return (
     <footer className="mt-16 border-t border-slate-200 bg-white">
       <div className="grid w-full grid-cols-1 gap-8 px-4 py-10 sm:grid-cols-2 sm:px-8 md:grid-cols-4 lg:px-12">
@@ -49,5 +57,13 @@ export function Footer() {
         © 2026 ShopAI Marketplace. All rights reserved.
       </div>
     </footer>
+  );
+}
+
+export function Footer() {
+  return (
+    <Suspense fallback={null}>
+      <FooterContent />
+    </Suspense>
   );
 }

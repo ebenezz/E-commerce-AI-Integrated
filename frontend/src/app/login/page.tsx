@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
+import { Button, Dropdown, Input } from "@/components/ui";
 
 export default function LoginPage() {
   const { login, register } = useApp();
@@ -14,23 +15,45 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState<"buyer" | "seller">("buyer");
   const [storeName, setStoreName] = useState("");
+
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const validate = () => {
+    const errs: Record<string, string> = {};
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errs.email = "Please enter a valid email address.";
+    }
+    if (!password || password.length < 6) {
+      errs.password = "Password must be at least 6 characters.";
+    }
+    if (mode === "register") {
+      if (fullName.trim().length < 2) errs.fullName = "Full name is required.";
+      if (role === "seller" && storeName.trim().length < 2) {
+        errs.storeName = "Store name is required for sellers.";
+      }
+    }
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (!validate()) return;
+
     setLoading(true);
     try {
       const user =
         mode === "login"
-          ? await login(email, password)
+          ? await login(email.trim(), password)
           : await register({
-              email,
-              full_name: fullName,
+              email: email.trim(),
+              full_name: fullName.trim(),
               password,
               role,
-              store_name: role === "seller" ? storeName : undefined,
+              store_name: role === "seller" ? storeName.trim() : undefined,
             });
       if (user.role === "seller") router.push("/seller");
       else if (user.role === "admin") router.push("/admin");
@@ -44,6 +67,7 @@ export default function LoginPage() {
 
   const quickLogin = async (demoEmail: string, demoPass: string) => {
     setError("");
+    setFieldErrors({});
     setLoading(true);
     try {
       const user = await login(demoEmail, demoPass);
@@ -60,126 +84,108 @@ export default function LoginPage() {
   return (
     <div className="mx-auto max-w-md px-4 py-12">
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex rounded-lg bg-slate-100 p-1 text-sm font-semibold">
+        <div className="mb-6 flex rounded-full bg-slate-100 p-1 text-sm font-semibold">
           <button
             type="button"
-            onClick={() => setMode("login")}
-            className={`flex-1 rounded-md py-2 ${mode === "login" ? "bg-white shadow-sm" : "text-slate-600"}`}
+            onClick={() => {
+              setMode("login");
+              setFieldErrors({});
+              setError("");
+            }}
+            className={`flex-1 rounded-full py-2 transition ${mode === "login" ? "bg-white shadow-sm text-[#5B21B6]" : "text-slate-600"}`}
           >
             Sign In
           </button>
           <button
             type="button"
-            onClick={() => setMode("register")}
-            className={`flex-1 rounded-md py-2 ${mode === "register" ? "bg-white shadow-sm" : "text-slate-600"}`}
+            onClick={() => {
+              setMode("register");
+              setFieldErrors({});
+              setError("");
+            }}
+            className={`flex-1 rounded-full py-2 transition ${mode === "register" ? "bg-white shadow-sm text-[#5B21B6]" : "text-slate-600"}`}
           >
             Create Account
           </button>
         </div>
 
         {error && (
-          <div className="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+          <div className="mb-4 rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
           {mode === "register" && (
             <>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">Account Type</label>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as "buyer" | "seller")}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="buyer">Buyer / Customer</option>
-                  <option value="seller">Seller / Vendor</option>
-                </select>
-              </div>
+              <Input
+                label="Full Name"
+                type="text"
+                value={fullName}
+                error={fieldErrors.fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Abebe Kebede"
+              />
+              <Dropdown
+                label="Account Type"
+                fullWidth
+                value={role}
+                onChange={(val) => setRole(val as "buyer" | "seller")}
+                options={[
+                  { label: "Buyer / Customer", value: "buyer" },
+                  { label: "Seller / Vendor", value: "seller" },
+                ]}
+              />
               {role === "seller" && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">Store Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={storeName}
-                    onChange={(e) => setStoreName(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
+                <Input
+                  label="Store Name"
+                  type="text"
+                  value={storeName}
+                  error={fieldErrors.storeName}
+                  onChange={(e) => setStoreName(e.target.value)}
+                  placeholder="My Tech Store"
+                />
               )}
             </>
           )}
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">Email</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
+          <Input
+            label="Email"
+            type="email"
+            value={email}
+            error={fieldErrors.email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+          />
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">Password</label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
+          <Input
+            label="Password"
+            type="password"
+            value={password}
+            error={fieldErrors.password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Minimum 6 characters"
+          />
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-full bg-[#5B21B6] py-2.5 text-sm font-semibold text-white hover:bg-[#4C1D95] disabled:opacity-50 transition"
-          >
+          <Button type="submit" fullWidth disabled={loading}>
             {loading ? "Please wait..." : mode === "login" ? "Sign In" : "Create Account"}
-          </button>
+          </Button>
         </form>
 
         <div className="mt-6 border-t border-slate-200 pt-5">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
             1-Click Demo Accounts
           </p>
           <div className="grid grid-cols-3 gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => quickLogin("buyer1@shopai.com", "buyer123")}
-              className="rounded-lg border border-slate-200 py-2 font-semibold text-slate-700 hover:bg-slate-50"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => quickLogin("buyer1@shopai.com", "buyer123")}>
               Buyer
-            </button>
-            <button
-              type="button"
-              onClick={() => quickLogin("seller1@shopai.com", "seller123")}
-              className="rounded-lg border border-slate-200 py-2 font-semibold text-slate-700 hover:bg-slate-50"
-            >
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => quickLogin("seller1@shopai.com", "seller123")}>
               Seller
-            </button>
-            <button
-              type="button"
-              onClick={() => quickLogin("admin@shopai.com", "admin123")}
-              className="rounded-lg border border-slate-200 py-2 font-semibold text-slate-700 hover:bg-slate-50"
-            >
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => quickLogin("admin@shopai.com", "admin123")}>
               Admin
-            </button>
+            </Button>
           </div>
         </div>
       </div>

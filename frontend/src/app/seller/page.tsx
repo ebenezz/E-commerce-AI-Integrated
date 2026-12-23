@@ -8,12 +8,15 @@ import {
   Button,
   Card,
   CardHeader,
+  DashboardShell,
   Dropdown,
+  Input,
   Modal,
   SparklesIcon,
   StatCard,
   Table,
   TableColumn,
+  Textarea,
 } from "@/components/ui";
 
 const CATEGORIES = [
@@ -27,6 +30,7 @@ const CATEGORIES = [
 
 export default function SellerDashboardPage() {
   const { user, token, ready } = useApp();
+  const [activeTab, setActiveTab] = useState("overview");
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,6 +55,7 @@ export default function SellerDashboardPage() {
     price_max: number;
     provider: string;
   } | null>(null);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [aiLoading, setAiLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
@@ -105,6 +110,14 @@ export default function SellerDashboardPage() {
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) return;
+    const errs: Record<string, string> = {};
+    if (title.trim().length < 2) errs.title = "Title must be at least 2 characters.";
+    if (description.trim().length < 5) errs.description = "Description must be at least 5 characters.";
+    if (!price || Number(price) <= 0) errs.price = "Enter a valid price greater than 0.";
+    if (stock === "" || Number(stock) < 0) errs.stock = "Stock cannot be negative.";
+    setFormErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setSaving(true);
     setMsg("");
     try {
@@ -213,49 +226,78 @@ export default function SellerDashboardPage() {
   const totalSales = orders.reduce((acc, o) => acc + o.total_amount, 0);
 
   return (
-    <div className="w-full px-4 py-8 space-y-8 sm:px-8 lg:px-12">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">
-            Seller Hub — {user.store_name || user.full_name}
-          </h1>
-          <p className="text-sm text-slate-500">
-            Create listings with AI copy + ML Price Suggestion, and fulfill customer orders.
-          </p>
+    <DashboardShell
+      portalTitle={user.store_name || user.full_name}
+      portalSubtitle="Seller Hub"
+      activeId={activeTab}
+      onSelect={setActiveTab}
+      items={[
+        { id: "overview", label: "Overview" },
+        { id: "listings", label: "My Listings", badge: products.length },
+        { id: "orders", label: "Orders & Fulfillment", badge: orders.length },
+      ]}
+      headerAction={
+        <div className="flex items-center gap-2">
+          <Link href="/messages">
+            <Button variant="outline" size="sm">Messages</Button>
+          </Link>
+          <Button size="sm" onClick={() => setShowCreateModal(true)}>
+            + New Listing (AI)
+          </Button>
         </div>
-        <Button onClick={() => setShowCreateModal(true)}>+ New Listing (AI Assisted)</Button>
-      </div>
-
+      }
+    >
       {msg && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+        <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
           {msg}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Active Listings" value={products.length} />
-        <StatCard label="Incoming Orders" value={orders.length} />
-        <StatCard label="Order Volume" value={`$${totalSales.toFixed(2)}`} />
-      </div>
-
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        <Card>
-          <CardHeader title="Incoming Orders" subtitle="Update shipping & delivery status" />
-          <div className="p-4">
-            <Table columns={orderColumns} data={orders} keyExtractor={(o) => o.id} emptyText="No orders yet." />
+      {activeTab === "overview" && (
+        <div className="space-y-8">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <StatCard label="Active Listings" value={products.length} />
+            <StatCard label="Incoming Orders" value={orders.length} />
+            <StatCard label="Order Volume" value={`$${totalSales.toFixed(2)}`} />
           </div>
-        </Card>
 
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            <Card>
+              <CardHeader title="Recent Orders" subtitle="Latest buyer orders" />
+              <div className="p-4">
+                <Table columns={orderColumns} data={orders.slice(0, 5)} keyExtractor={(o) => o.id} emptyText="No orders yet." />
+              </div>
+            </Card>
+            <Card>
+              <CardHeader title="Top Listings" subtitle="Your store catalog" />
+              <div className="p-4">
+                <Table columns={productColumns} data={products.slice(0, 5)} keyExtractor={(p) => p.id} emptyText="No listings yet." />
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "listings" && (
         <Card>
-          <CardHeader title="Your Listings" subtitle="Manage inventory & pricing" />
+          <CardHeader title="All Store Listings" subtitle="Manage inventory & pricing" />
           <div className="p-4">
             <Table columns={productColumns} data={products} keyExtractor={(p) => p.id} emptyText="No listings yet." />
           </div>
         </Card>
-      </div>
+      )}
+
+      {activeTab === "orders" && (
+        <Card>
+          <CardHeader title="Orders & Fulfillment" subtitle="Update shipping & delivery status" />
+          <div className="p-4">
+            <Table columns={orderColumns} data={orders} keyExtractor={(o) => o.id} emptyText="No orders yet." />
+          </div>
+        </Card>
+      )}
 
       <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)} title="Create New Listing">
-        <form onSubmit={handleCreateProduct} className="space-y-4">
+        <form noValidate onSubmit={handleCreateProduct} className="space-y-4">
           <div className="flex items-center justify-between rounded-xl bg-violet-50 p-3">
             <span className="text-xs font-semibold text-[#5B21B6]">
               Enter a title &amp; click AI Auto-Fill to generate copy + ML price!
@@ -283,114 +325,87 @@ export default function SellerDashboardPage() {
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">Product Title</label>
-            <input
+          <Input
+            label="Product Title"
+            type="text"
+            value={title}
+            error={formErrors.title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Wireless Smart Watch Pro"
+          />
+
+          <div className="grid grid-cols-3 gap-3">
+            <Dropdown
+              label="Category"
+              fullWidth
+              value={category}
+              onChange={setCategory}
+              options={CATEGORIES.map((c) => ({ label: c, value: c }))}
+            />
+            <Dropdown
+              label="Condition"
+              fullWidth
+              value={condition}
+              onChange={(v) => setCondition(v as "new" | "like_new" | "good" | "fair")}
+              options={[
+                { label: "New", value: "new" },
+                { label: "Like New", value: "like_new" },
+                { label: "Good", value: "good" },
+                { label: "Fair", value: "fair" },
+              ]}
+            />
+            <Dropdown
+              label="Brand Tier"
+              fullWidth
+              value={brandTier}
+              onChange={(v) => setBrandTier(v as "budget" | "standard" | "premium")}
+              options={[
+                { label: "Budget", value: "budget" },
+                { label: "Standard", value: "standard" },
+                { label: "Premium", value: "premium" },
+              ]}
+            />
+          </div>
+
+          <Textarea
+            label="Description"
+            rows={3}
+            value={description}
+            error={formErrors.description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+
+          <div className="grid grid-cols-3 gap-3">
+            <Input
+              label="Price ($)"
+              type="number"
+              step="0.01"
+              value={price}
+              error={formErrors.price}
+              onChange={(e) => setPrice(e.target.value)}
+            />
+            <Input
+              label="Stock"
+              type="number"
+              value={stock}
+              error={formErrors.stock}
+              onChange={(e) => setStock(e.target.value)}
+            />
+            <Input
+              label="Tags"
               type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Wireless Smart Watch Pro"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              value={tags}
+              onChange={(e) => setTags(e.target.value)}
+              placeholder="smart,watch,pro"
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">Category</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">Condition</label>
-              <select
-                value={condition}
-                onChange={(e) => setCondition(e.target.value as "new" | "like_new" | "good" | "fair")}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
-              >
-                <option value="new">New</option>
-                <option value="like_new">Like New</option>
-                <option value="good">Good</option>
-                <option value="fair">Fair</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">Brand Tier</label>
-              <select
-                value={brandTier}
-                onChange={(e) => setBrandTier(e.target.value as "budget" | "standard" | "premium")}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
-              >
-                <option value="budget">Budget</option>
-                <option value="standard">Standard</option>
-                <option value="premium">Premium</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">Description</label>
-            <textarea
-              required
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">Price ($)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="1"
-                required
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">Stock</label>
-              <input
-                type="number"
-                min="0"
-                required
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">Tags</label>
-              <input
-                type="text"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                placeholder="smart,watch,pro"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">Image URL</label>
-            <input
-              type="url"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
+          <Input
+            label="Image URL"
+            type="url"
+            value={imageUrl}
+            onChange={(e) => setImageUrl(e.target.value)}
+          />
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
@@ -402,6 +417,6 @@ export default function SellerDashboardPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </DashboardShell>
   );
 }

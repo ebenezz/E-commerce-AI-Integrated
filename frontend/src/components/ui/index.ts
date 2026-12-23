@@ -1,7 +1,10 @@
 export { Button } from "./Button";
 export { Card, CardHeader, StatCard } from "./Card";
+export { DashboardShell } from "./DashboardShell";
+export type { SidebarItem } from "./DashboardShell";
 export { Dropdown } from "./Dropdown";
 export type { DropdownOption } from "./Dropdown";
+export { Input, Textarea } from "./FormControls";
 export { Modal } from "./Modal";
 export { Pagination } from "./Pagination";
 export { ProductFilter } from "./ProductFilter";

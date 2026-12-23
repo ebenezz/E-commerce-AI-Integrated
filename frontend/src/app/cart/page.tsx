@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
+import { Button, Card, Input } from "@/components/ui";
 
 export default function CartPage() {
   const { cart, token, updateCartQty, removeFromCart } = useApp();
   const router = useRouter();
   const [address, setAddress] = useState("Bole Sub-City, Addis Ababa");
+  const [addressError, setAddressError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -21,6 +23,11 @@ export default function CartPage() {
       router.push("/login");
       return;
     }
+    if (address.trim().length < 5) {
+      setAddressError("Please enter a valid shipping address (at least 5 characters).");
+      return;
+    }
+    setAddressError("");
     setError("");
     setLoading(true);
     try {
@@ -30,7 +37,7 @@ export default function CartPage() {
           method: "POST",
           body: JSON.stringify({
             items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity })),
-            shipping_address: address,
+            shipping_address: address.trim(),
           }),
         },
         token
@@ -47,11 +54,8 @@ export default function CartPage() {
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
         <h1 className="text-2xl font-bold text-slate-900">Your cart is empty</h1>
         <p className="mt-2 text-sm text-slate-500">Explore our AI-curated marketplace to add items.</p>
-        <Link
-          href="/"
-          className="mt-6 inline-block rounded-full bg-[#5B21B6] px-6 py-3 text-sm font-semibold text-white hover:bg-[#4C1D95]"
-        >
-          Browse Marketplace
+        <Link href="/" className="mt-6 inline-block">
+          <Button>Browse Marketplace</Button>
         </Link>
       </div>
     );
@@ -59,25 +63,22 @@ export default function CartPage() {
 
   return (
     <div className="w-full px-4 py-8 sm:px-8 lg:px-12">
-      <h1 className="mb-6 text-2xl font-bold text-slate-900">Shopping Cart</h1>
+      <h1 className="mb-6 text-2xl font-extrabold text-slate-900">Your Cart ({cart.length})</h1>
 
       <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
         <div className="md:col-span-2 space-y-4">
           {cart.map(({ product, quantity }) => (
-            <div
-              key={product.id}
-              className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4"
-            >
+            <Card key={product.id} className="flex items-center justify-between gap-4 p-4">
               <div className="flex items-center gap-4">
                 {product.image_url && (
                   <img
                     src={product.image_url}
                     alt={product.title}
-                    className="h-16 w-16 rounded-lg object-cover"
+                    className="h-16 w-16 rounded-xl object-cover"
                   />
                 )}
                 <div>
-                  <Link href={`/products/${product.id}`} className="font-semibold text-slate-900 hover:text-indigo-600">
+                  <Link href={`/products/${product.id}`} className="font-semibold text-slate-900 hover:text-[#5B21B6]">
                     {product.title}
                   </Link>
                   <p className="text-xs text-slate-500">${product.price.toFixed(2)} each</p>
@@ -85,14 +86,28 @@ export default function CartPage() {
               </div>
 
               <div className="flex items-center gap-3">
-                <input
-                  type="number"
-                  min={1}
-                  max={product.stock}
-                  value={quantity}
-                  onChange={(e) => updateCartQty(product.id, Number(e.target.value))}
-                  className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-center text-sm"
-                />
+                {/* Custom Stepper (replaces native number input spinner) */}
+                <div className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50">
+                  <button
+                    type="button"
+                    onClick={() => updateCartQty(product.id, quantity - 1)}
+                    className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-[#5B21B6]"
+                    aria-label="Decrease quantity"
+                  >
+                    −
+                  </button>
+                  <span className="min-w-6 text-center text-xs font-bold text-slate-900">{quantity}</span>
+                  <button
+                    type="button"
+                    disabled={quantity >= product.stock}
+                    onClick={() => updateCartQty(product.id, quantity + 1)}
+                    className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-[#5B21B6] disabled:opacity-40"
+                    aria-label="Increase quantity"
+                  >
+                    +
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => removeFromCart(product.id)}
@@ -101,38 +116,31 @@ export default function CartPage() {
                   Remove
                 </button>
               </div>
-            </div>
+            </Card>
           ))}
         </div>
 
-        <form onSubmit={handleCheckout} className="h-fit rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <form noValidate onSubmit={handleCheckout} className="h-fit rounded-2xl border border-slate-200 bg-white p-5 space-y-4 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">Order Summary</h2>
           <div className="flex justify-between text-sm">
             <span className="text-slate-600">Subtotal</span>
             <span className="font-bold text-slate-900">${subtotal.toFixed(2)}</span>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">Shipping Address</label>
-            <input
-              type="text"
-              required
-              minLength={5}
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
+          <Input
+            label="Shipping Address"
+            type="text"
+            value={address}
+            error={addressError}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="Street, City, Country"
+          />
 
           {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-full bg-[#5B21B6] py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#4C1D95] disabled:opacity-50 transition"
-          >
+          <Button type="submit" fullWidth size="lg" disabled={loading}>
             {loading ? "Redirecting to Stripe..." : "Proceed to Stripe Checkout →"}
-          </button>
+          </Button>
         </form>
       </div>
     </div>
