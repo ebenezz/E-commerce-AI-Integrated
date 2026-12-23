@@ -1,11 +1,19 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { apiFetch, Product, Recommendation } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import { ProductCard } from "@/components/ProductCard";
+import {
+  Pagination,
+  ProductFilter,
+  RefreshIcon,
+  ShieldIcon,
+  SparklesIcon,
+  TruckIcon,
+} from "@/components/ui";
 
 const CATEGORIES = [
   "All",
@@ -17,47 +25,69 @@ const CATEGORIES = [
   "Services",
 ];
 
+const PAGE_SIZE = 10;
+
 function StorefrontContent() {
   const { token } = useApp();
   const searchParams = useSearchParams();
   const q = searchParams.get("q") || "";
 
   const [category, setCategory] = useState("All");
+  const [sortBy, setSortBy] = useState("newest");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [page, setPage] = useState(1);
+
   const [products, setProducts] = useState<Product[]>([]);
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setLoading(true);
+    setPage(1);
+    let url = `/api/products?limit=100`;
+    if (category !== "All") url += `&category=${encodeURIComponent(category)}`;
+    if (minPrice) url += `&min_price=${encodeURIComponent(minPrice)}`;
+    if (maxPrice) url += `&max_price=${encodeURIComponent(maxPrice)}`;
+
     const loadProducts = q
-      ? apiFetch<Product[]>(`/api/products/search/smart?q=${encodeURIComponent(q)}`)
-      : apiFetch<Product[]>(
-          `/api/products${category !== "All" ? `?category=${encodeURIComponent(category)}` : ""}`
-        );
+      ? apiFetch<Product[]>(`/api/products/search/smart?q=${encodeURIComponent(q)}&limit=40`)
+      : apiFetch<Product[]>(url);
 
     loadProducts
       .then((data) => setProducts(data))
       .catch(() => setProducts([]))
       .finally(() => setLoading(false));
-  }, [category, q]);
+  }, [category, minPrice, maxPrice, q]);
 
   useEffect(() => {
     if (q) return;
-    apiFetch<Recommendation[]>("/api/ml/recommend?limit=4", {}, token)
+    apiFetch<Recommendation[]>("/api/ml/recommend?limit=5", {}, token)
       .then((data) => setRecommendations(data))
       .catch(() => setRecommendations([]));
   }, [token, q]);
 
+  const sortedProducts = useMemo(() => {
+    const copy = [...products];
+    if (sortBy === "price_asc") copy.sort((a, b) => a.price - b.price);
+    else if (sortBy === "price_desc") copy.sort((a, b) => b.price - a.price);
+    else if (sortBy === "rating") copy.sort((a, b) => (b.avg_rating || 0) - (a.avg_rating || 0));
+    return copy;
+  }, [products, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedProducts.length / PAGE_SIZE));
+  const paginatedProducts = sortedProducts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const featured = recommendations[0]?.product || products[0];
 
   return (
     <div className="w-full px-4 py-6 space-y-10 sm:px-8 lg:px-12">
-      {/* TechNova-style Midnight-Violet Hero Banner */}
+      {/* Midnight-Violet Hero Banner */}
       {!q && (
         <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B0F19] via-[#1E1B4B] to-[#5B21B6] px-6 py-10 text-white shadow-lg sm:px-12 sm:py-14">
           <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-2">
             <div className="space-y-4">
-              <span className="inline-block rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-violet-200 backdrop-blur">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-violet-200 backdrop-blur">
+                <SparklesIcon className="h-3.5 w-3.5" />
                 New Arrival • AI Curated
               </span>
               <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
@@ -101,12 +131,12 @@ function StorefrontContent() {
         </section>
       )}
 
-      {/* 4-Column Trust Strip */}
+      {/* 4-Column Trust Strip with SVG Icons */}
       {!q && (
         <section className="grid grid-cols-2 gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm md:grid-cols-4">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-sm font-bold text-[#5B21B6]">
-              ✓
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-[#5B21B6]">
+              <TruckIcon />
             </span>
             <div>
               <p className="text-xs font-bold text-slate-900">Fast Delivery</p>
@@ -114,8 +144,8 @@ function StorefrontContent() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-sm font-bold text-[#5B21B6]">
-              $
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-[#5B21B6]">
+              <ShieldIcon />
             </span>
             <div>
               <p className="text-xs font-bold text-slate-900">Secure Payment</p>
@@ -123,8 +153,8 @@ function StorefrontContent() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-sm font-bold text-[#5B21B6]">
-              AI
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-[#5B21B6]">
+              <SparklesIcon className="h-5 w-5" />
             </span>
             <div>
               <p className="text-xs font-bold text-slate-900">24/7 AI Support</p>
@@ -132,8 +162,8 @@ function StorefrontContent() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-sm font-bold text-[#5B21B6]">
-              ↺
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-[#5B21B6]">
+              <RefreshIcon />
             </span>
             <div>
               <p className="text-xs font-bold text-slate-900">Easy Returns</p>
@@ -184,49 +214,63 @@ function StorefrontContent() {
         </section>
       )}
 
-      {/* Catalog / Search Results */}
-      <section id="catalog">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      {/* Catalog / Search Results with Filter + Pagination */}
+      <section id="catalog" className="space-y-5">
+        <div className="flex items-center justify-between">
           <h2 className="text-xl font-extrabold text-slate-900">
             {q ? `Smart Search Results for "${q}"` : "Browse Marketplace"}
           </h2>
-
-          {!q && (
-            <div className="flex flex-wrap gap-2">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategory(cat)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                    category === cat
-                      ? "bg-[#5B21B6] text-white shadow-sm"
-                      : "border border-slate-200 bg-white text-slate-700 hover:border-[#5B21B6]/40 hover:bg-slate-50"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          )}
+          <span className="text-xs font-medium text-slate-500">
+            {sortedProducts.length} items
+          </span>
         </div>
 
+        {!q && (
+          <ProductFilter
+            categories={CATEGORIES}
+            category={category}
+            onCategoryChange={(c) => {
+              setCategory(c);
+              setPage(1);
+            }}
+            sortBy={sortBy}
+            onSortChange={setSortBy}
+            minPrice={minPrice}
+            maxPrice={maxPrice}
+            onPriceChange={(min, max) => {
+              setMinPrice(min);
+              setMaxPrice(max);
+              setPage(1);
+            }}
+            onReset={() => {
+              setCategory("All");
+              setMinPrice("");
+              setMaxPrice("");
+              setSortBy("newest");
+              setPage(1);
+            }}
+          />
+        )}
+
         {loading ? (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {[1, 2, 3, 4].map((n) => (
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+            {[1, 2, 3, 4, 5].map((n) => (
               <div key={n} className="h-72 animate-pulse rounded-2xl bg-slate-200" />
             ))}
           </div>
-        ) : products.length === 0 ? (
+        ) : paginatedProducts.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">
-            No products found. Try another search or category.
+            No products found. Try adjusting your filters or search query.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-            {products.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+              {paginatedProducts.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+          </>
         )}
       </section>
     </div>

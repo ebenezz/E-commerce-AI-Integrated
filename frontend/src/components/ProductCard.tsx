@@ -4,12 +4,13 @@ import React from "react";
 import Link from "next/link";
 import { Product } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
+import { Button, Card } from "@/components/ui";
 
 export function ProductCard({ product, badge }: { product: Product; badge?: string }) {
   const { addToCart } = useApp();
 
   return (
-    <div className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+    <Card className="group flex flex-col overflow-hidden p-3 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">
       <Link
         href={`/products/${product.id}`}
         className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-100"
@@ -55,16 +56,16 @@ export function ProductCard({ product, badge }: { product: Product; badge?: stri
             <span className="text-lg font-extrabold text-slate-900">${product.price.toFixed(2)}</span>
             <span className="text-[11px] text-slate-400">{product.stock} in stock</span>
           </div>
-          <button
-            type="button"
+          <Button
+            size="sm"
+            fullWidth
             disabled={product.stock <= 0}
             onClick={() => addToCart(product, 1)}
-            className="w-full rounded-full bg-[#5B21B6] py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#4C1D95] disabled:bg-slate-200 disabled:text-slate-400 transition"
           >
             {product.stock > 0 ? "Add to Cart" : "Out of Stock"}
-          </button>
+          </Button>
         </div>
       </div>
-    </div>
+    </Card>
   );
 }

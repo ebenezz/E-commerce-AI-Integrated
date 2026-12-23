@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
+import { BellIcon, Button, CartIcon, SearchIcon } from "@/components/ui";
 
 export function Navbar() {
   const { user, cart, notifications, logout } = useApp();
@@ -49,19 +50,22 @@ export function Navbar() {
         </div>
 
         <form onSubmit={handleSearch} className="hidden flex-1 max-w-md md:flex">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Smart AI search (e.g. wireless headphones)..."
-            className="w-full rounded-l-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm focus:border-[#5B21B6] focus:bg-white focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="rounded-r-full bg-[#5B21B6] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4C1D95] transition"
-          >
-            Search
-          </button>
+          <div className="relative flex w-full">
+            <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Smart AI search (e.g. wireless headphones)..."
+              className="w-full rounded-l-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-r-full bg-[#5B21B6] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4C1D95] transition"
+            >
+              Search
+            </button>
+          </div>
         </form>
 
         <nav className="flex items-center gap-2.5 text-sm font-medium">
@@ -76,7 +80,8 @@ export function Navbar() {
             href="/cart"
             className="relative flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-slate-700 hover:border-[#5B21B6]/40 hover:bg-slate-50 transition"
           >
-            <span>Cart</span>
+            <CartIcon className="h-4 w-4 text-slate-600" />
+            <span className="hidden sm:inline">Cart</span>
             {totalItems > 0 && (
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#5B21B6] px-1.5 text-[11px] font-bold text-white">
                 {totalItems}
@@ -89,12 +94,12 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => setShowNotifs((s) => !s)}
-                className="relative rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 transition"
+                className="relative flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 transition"
                 aria-label="Notifications"
               >
-                Alerts
+                <BellIcon className="h-4 w-4 text-slate-600" />
                 {unreadCount > 0 && (
-                  <span className="ml-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
                     {unreadCount}
                   </span>
                 )}
@@ -126,20 +131,13 @@ export function Navbar() {
               <span className="hidden rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-[#5B21B6] sm:inline">
                 {user.full_name}
               </span>
-              <button
-                type="button"
-                onClick={logout}
-                className="rounded-full bg-slate-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition"
-              >
+              <Button variant="outline" size="sm" onClick={logout}>
                 Logout
-              </button>
+              </Button>
             </div>
           ) : (
-            <Link
-              href="/login"
-              className="rounded-full bg-[#5B21B6] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#4C1D95] transition"
-            >
-              Sign In
+            <Link href="/login">
+              <Button size="sm">Sign In</Button>
             </Link>
           )}
         </nav>

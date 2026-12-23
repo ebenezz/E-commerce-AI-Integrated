@@ -4,6 +4,17 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch, Order, Product } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
+import {
+  Button,
+  Card,
+  CardHeader,
+  Dropdown,
+  Modal,
+  SparklesIcon,
+  StatCard,
+  Table,
+  TableColumn,
+} from "@/components/ui";
 
 const CATEGORIES = [
   "Electronics",
@@ -19,6 +30,7 @@ export default function SellerDashboardPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
   // New listing form
   const [title, setTitle] = useState("");
@@ -43,27 +55,21 @@ export default function SellerDashboardPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
 
-  const loadData = () => {
-    if (!user || !token) return;
-    setLoading(true);
-    Promise.all([
-      apiFetch<Product[]>(`/api/products?seller_id=${user.id}`),
-      apiFetch<Order[]>("/api/orders", {}, token),
-    ])
-      .then(([p, o]) => {
-        setProducts(p);
-        setOrders(o);
-      })
-      .finally(() => setLoading(false));
-  };
-
   useEffect(() => {
     if (ready && user && token && (user.role === "seller" || user.role === "admin")) {
-      loadData();
+      setLoading(true);
+      Promise.all([
+        apiFetch<Product[]>(`/api/products?seller_id=${user.id}`),
+        apiFetch<Order[]>("/api/orders", {}, token),
+      ])
+        .then(([p, o]) => {
+          setProducts(p);
+          setOrders(o);
+        })
+        .finally(() => setLoading(false));
     } else if (ready) {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, user, token]);
 
   const handleAiAssist = async () => {
@@ -80,12 +86,7 @@ export default function SellerDashboardPage() {
         provider: string;
       }>("/api/ai/listing-helper", {
         method: "POST",
-        body: JSON.stringify({
-          title,
-          category,
-          condition,
-          brand_tier: brandTier,
-        }),
+        body: JSON.stringify({ title, category, condition, brand_tier: brandTier }),
       });
       setDescription(res.description);
       setTags(res.tags);
@@ -131,6 +132,7 @@ export default function SellerDashboardPage() {
       setTags("");
       setPrice("");
       setAiSuggestion(null);
+      setShowCreateModal(false);
       setMsg(`Published "${created.title}"!`);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Failed to publish listing");
@@ -143,65 +145,131 @@ export default function SellerDashboardPage() {
     if (!token) return;
     const updated = await apiFetch<Order>(
       `/api/orders/${orderId}/status`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      },
+      { method: "PATCH", body: JSON.stringify({ status }) },
       token
     );
     setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
   };
 
-  if (!ready || loading) return <div className="mx-auto max-w-6xl p-8 text-slate-500">Loading Seller Hub...</div>;
+  if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading Seller Hub...</div>;
 
   if (!user || (user.role !== "seller" && user.role !== "admin")) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
         <h1 className="text-2xl font-bold text-slate-900">Seller Access Required</h1>
         <p className="mt-2 text-sm text-slate-500">Sign in with a Seller account to manage listings and orders.</p>
-        <Link href="/login" className="mt-4 inline-block rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white">
-          Go to Login
+        <Link href="/login" className="mt-4 inline-block">
+          <Button>Go to Login</Button>
         </Link>
       </div>
     );
   }
 
+  const orderColumns: TableColumn<Order>[] = [
+    { key: "id", header: "Order", render: (o) => <span className="font-bold text-slate-900">#{o.id}</span> },
+    { key: "total", header: "Amount", render: (o) => <span className="font-semibold">${o.total_amount.toFixed(2)}</span> },
+    {
+      key: "payment",
+      header: "Payment",
+      render: (o) => (
+        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+          {o.payment_status}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Fulfillment",
+      render: (o) => (
+        <Dropdown
+          value={o.status}
+          onChange={(val) => handleOrderStatus(o.id, val)}
+          options={[
+            { label: "Pending", value: "pending" },
+            { label: "Confirmed", value: "confirmed" },
+            { label: "Shipped", value: "shipped" },
+            { label: "Delivered", value: "delivered" },
+          ]}
+        />
+      ),
+    },
+  ];
+
+  const productColumns: TableColumn<Product>[] = [
+    {
+      key: "title",
+      header: "Product",
+      render: (p) => (
+        <Link href={`/products/${p.id}`} className="font-semibold text-slate-900 hover:text-[#5B21B6]">
+          {p.title}
+        </Link>
+      ),
+    },
+    { key: "category", header: "Category", render: (p) => <span className="text-xs text-slate-500">{p.category}</span> },
+    { key: "price", header: "Price", render: (p) => <span className="font-bold">${p.price.toFixed(2)}</span> },
+    { key: "stock", header: "Stock", render: (p) => <span>{p.stock} left</span> },
+  ];
+
+  const totalSales = orders.reduce((acc, o) => acc + o.total_amount, 0);
+
   return (
-    <div className="w-full px-4 py-8 space-y-10 sm:px-8 lg:px-12">
+    <div className="w-full px-4 py-8 space-y-8 sm:px-8 lg:px-12">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-extrabold text-slate-900">
             Seller Hub — {user.store_name || user.full_name}
           </h1>
           <p className="text-sm text-slate-500">
             Create listings with AI copy + ML Price Suggestion, and fulfill customer orders.
           </p>
         </div>
-        <div className="flex gap-4 text-sm">
-          <div className="rounded-xl border border-slate-200 bg-white px-4 py-2">
-            <span className="text-slate-500">Listings: </span>
-            <span className="font-bold text-slate-900">{products.length}</span>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white px-4 py-2">
-            <span className="text-slate-500">Orders: </span>
-            <span className="font-bold text-slate-900">{orders.length}</span>
-          </div>
+        <Button onClick={() => setShowCreateModal(true)}>+ New Listing (AI Assisted)</Button>
+      </div>
+
+      {msg && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+          {msg}
         </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard label="Active Listings" value={products.length} />
+        <StatCard label="Incoming Orders" value={orders.length} />
+        <StatCard label="Order Volume" value={`$${totalSales.toFixed(2)}`} />
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        {/* Create Product + AI Helper */}
-        <form onSubmit={handleCreateProduct} className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-slate-900">Create New Listing</h2>
-            <button
+        <Card>
+          <CardHeader title="Incoming Orders" subtitle="Update shipping & delivery status" />
+          <div className="p-4">
+            <Table columns={orderColumns} data={orders} keyExtractor={(o) => o.id} emptyText="No orders yet." />
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Your Listings" subtitle="Manage inventory & pricing" />
+          <div className="p-4">
+            <Table columns={productColumns} data={products} keyExtractor={(p) => p.id} emptyText="No listings yet." />
+          </div>
+        </Card>
+      </div>
+
+      <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)} title="Create New Listing">
+        <form onSubmit={handleCreateProduct} className="space-y-4">
+          <div className="flex items-center justify-between rounded-xl bg-violet-50 p-3">
+            <span className="text-xs font-semibold text-[#5B21B6]">
+              Enter a title &amp; click AI Auto-Fill to generate copy + ML price!
+            </span>
+            <Button
               type="button"
+              size="sm"
+              variant="secondary"
               disabled={!title.trim() || aiLoading}
               onClick={handleAiAssist}
-              className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
             >
-              {aiLoading ? "Generating..." : "AI Auto-Fill & Price"}
-            </button>
+              <SparklesIcon className="h-3.5 w-3.5" />
+              {aiLoading ? "Generating..." : "AI Auto-Fill"}
+            </Button>
           </div>
 
           {aiSuggestion && (
@@ -210,7 +278,7 @@ export default function SellerDashboardPage() {
                 ML Price Suggestion (RandomForest): ${aiSuggestion.suggested_price.toFixed(2)}
               </p>
               <p className="text-violet-700">
-                Recommended range: ${aiSuggestion.price_min.toFixed(2)} – ${aiSuggestion.price_max.toFixed(2)} • Copy provider: {aiSuggestion.provider}
+                Range: ${aiSuggestion.price_min.toFixed(2)} – ${aiSuggestion.price_max.toFixed(2)} • Copy: {aiSuggestion.provider}
               </p>
             </div>
           )}
@@ -223,7 +291,7 @@ export default function SellerDashboardPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Wireless Smart Watch Pro"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
 
@@ -233,7 +301,7 @@ export default function SellerDashboardPage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
               >
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
@@ -245,7 +313,7 @@ export default function SellerDashboardPage() {
               <select
                 value={condition}
                 onChange={(e) => setCondition(e.target.value as "new" | "like_new" | "good" | "fair")}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
               >
                 <option value="new">New</option>
                 <option value="like_new">Like New</option>
@@ -258,7 +326,7 @@ export default function SellerDashboardPage() {
               <select
                 value={brandTier}
                 onChange={(e) => setBrandTier(e.target.value as "budget" | "standard" | "premium")}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
               >
                 <option value="budget">Budget</option>
                 <option value="standard">Standard</option>
@@ -274,7 +342,7 @@ export default function SellerDashboardPage() {
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
 
@@ -288,7 +356,7 @@ export default function SellerDashboardPage() {
                 required
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -299,7 +367,7 @@ export default function SellerDashboardPage() {
                 required
                 value={stock}
                 onChange={(e) => setStock(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -309,7 +377,7 @@ export default function SellerDashboardPage() {
                 value={tags}
                 onChange={(e) => setTags(e.target.value)}
                 placeholder="smart,watch,pro"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -320,71 +388,20 @@ export default function SellerDashboardPage() {
               type="url"
               value={imageUrl}
               onChange={(e) => setImageUrl(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
 
-          {msg && <p className="text-xs font-semibold text-emerald-700">{msg}</p>}
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-          >
-            {saving ? "Publishing..." : "Publish Listing"}
-          </button>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Publishing..." : "Publish Listing"}
+            </Button>
+          </div>
         </form>
-
-        {/* Incoming Orders */}
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-            <h2 className="text-lg font-bold text-slate-900">Incoming Orders</h2>
-            {orders.length === 0 ? (
-              <p className="text-sm text-slate-500">No orders containing your products yet.</p>
-            ) : (
-              <div className="space-y-3 max-h-[420px] overflow-y-auto">
-                {orders.map((o) => (
-                  <div key={o.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900">Order #{o.id}</span>
-                      <select
-                        value={o.status}
-                        onChange={(e) => handleOrderStatus(o.id, e.target.value)}
-                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
-                      >
-                        <option value="pending">pending</option>
-                        <option value="confirmed">confirmed</option>
-                        <option value="shipped">shipped</option>
-                        <option value="delivered">delivered</option>
-                      </select>
-                    </div>
-                    <p className="text-xs text-slate-500">
-                      Total: ${o.total_amount.toFixed(2)} • Payment: {o.payment_status}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Seller Products */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
-            <h2 className="text-lg font-bold text-slate-900">Your Active Listings</h2>
-            <div className="max-h-64 space-y-2 overflow-y-auto">
-              {products.map((p) => (
-                <div key={p.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-2.5 text-sm">
-                  <Link href={`/products/${p.id}`} className="font-medium text-slate-800 hover:text-indigo-600">
-                    {p.title}
-                  </Link>
-                  <span className="text-xs font-semibold text-slate-600">
-                    ${p.price.toFixed(2)} • {p.stock} left
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+      </Modal>
     </div>
   );
 }
