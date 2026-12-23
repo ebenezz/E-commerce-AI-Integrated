@@ -1,6 +1,8 @@
-from typing import Optional
+import json
+from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 import stripe
 
@@ -8,7 +10,6 @@ from app.core.config import get_settings
 from app.core.security import get_current_user, require_roles
 from app.db.database import get_db
 from app.db.models import Notification, Order, OrderItem, OrderStatus, Product, User, UserRole
-from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
@@ -53,7 +54,7 @@ def serialize_order(order: Order) -> OrderOut:
         id=order.id,
         buyer_id=order.buyer_id,
         status=order.status,
-        total_amount=round(order.total_amount, 2),
+        total_amount=round(float(order.total_amount), 2),
         shipping_address=order.shipping_address,
         payment_status=order.payment_status,
         stripe_session_id=order.stripe_session_id,
@@ -72,84 +73,161 @@ def serialize_order(order: Order) -> OrderOut:
     )
 
 
-@router.post("/checkout")
-def create_checkout(
-    payload: CheckoutRequest,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    settings = get_settings()
-    line_items_stripe = []
-    order_items = []
+def _normalize_frontend_url(raw_url: str) -> str:
+    url = raw_url or "http://localhost:3000"
+    if not url.startswith(("http://", "https://")):
+        return f"https://{url}"
+    return url
+
+
+def _build_order_from_cart(
+    items: list[CartItemIn],
+    shipping_address: str,
+    buyer_id: int,
+    db: Session,
+) -> tuple[Order, list[dict]]:
+    line_items_stripe: list[dict] = []
+    order_items: list[OrderItem] = []
     total = 0.0
 
-    for item in payload.items:
-        product = db.query(Product).filter(Product.id == item.product_id, Product.is_active == True).first()  # noqa: E712
+    for item in items:
+        product = (
+            db.query(Product)
+            .filter(Product.id == item.product_id, Product.is_active == True)  # noqa: E712
+            .first()
+        )
         if not product:
             raise HTTPException(status_code=404, detail=f"Product #{item.product_id} not found")
-        if product.stock < item.quantity:
+        if int(product.stock) < item.quantity:
             raise HTTPException(status_code=400, detail=f"Insufficient stock for {product.title}")
 
-        product.stock -= item.quantity
-        total += product.price * item.quantity
+        setattr(product, "stock", int(product.stock) - item.quantity)
+        total += float(product.price) * item.quantity
         order_items.append(OrderItem(product_id=product.id, quantity=item.quantity, unit_price=product.price))
         line_items_stripe.append(
             {
                 "price_data": {
                     "currency": "usd",
-                    "product_data": {"name": product.title},
-                    "unit_amount": int(round(product.price * 100)),
+                    "product_data": {"name": str(product.title)},
+                    "unit_amount": int(round(float(product.price) * 100)),
                 },
                 "quantity": item.quantity,
             }
         )
 
     order = Order(
-        buyer_id=current_user.id,
+        buyer_id=buyer_id,
         status=OrderStatus.PENDING,
         total_amount=round(total, 2),
-        shipping_address=payload.shipping_address,
+        shipping_address=shipping_address,
         payment_status="unpaid",
     )
     db.add(order)
     db.flush()
     for oi in order_items:
-        oi.order_id = order.id
+        setattr(oi, "order_id", order.id)
         db.add(oi)
     db.commit()
     db.refresh(order)
+    return order, line_items_stripe
 
-    # Use real Stripe Checkout if STRIPE_SECRET_KEY is configured, otherwise seamless test-mode fallback
+
+def _rollback_order(order: Order, items: list[CartItemIn], db: Session) -> None:
+    for item in items:
+        product = db.query(Product).filter(Product.id == item.product_id).first()
+        if product:
+            setattr(product, "stock", int(product.stock) + item.quantity)
+    db.delete(order)
+    db.commit()
+
+
+def _mark_order_paid(order: Order, db: Session) -> None:
+    setattr(order, "payment_status", "paid")
+    setattr(order, "status", OrderStatus.CONFIRMED)
+    db.add(
+        Notification(
+            user_id=order.buyer_id,
+            title="Payment Confirmed",
+            body=f"Order #{order.id} (${float(order.total_amount):.2f}) is confirmed and being prepared.",
+        )
+    )
+    notified_sellers: set[int] = set()
+    for item in order.items:
+        if item.product and int(item.product.seller_id) not in notified_sellers:
+            seller_id = int(item.product.seller_id)
+            notified_sellers.add(seller_id)
+            db.add(
+                Notification(
+                    user_id=seller_id,
+                    title="New Paid Order",
+                    body=f"Order #{order.id} includes your item: {item.product.title}.",
+                )
+            )
+    db.commit()
+    db.refresh(order)
+
+
+@router.post(
+    "/checkout",
+    responses={
+        400: {"description": "Insufficient stock"},
+        404: {"description": "Product not found"},
+        502: {"description": "Stripe checkout error"},
+    },
+)
+def create_checkout(
+    payload: CheckoutRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    settings = get_settings()
+    order, line_items_stripe = _build_order_from_cart(
+        payload.items, payload.shipping_address, int(current_user.id), db
+    )
+    frontend_url = _normalize_frontend_url(settings.FRONTEND_URL)
+
     if settings.STRIPE_SECRET_KEY and settings.STRIPE_SECRET_KEY.startswith("sk_"):
         stripe.api_key = settings.STRIPE_SECRET_KEY
-        session = stripe.checkout.Session.create(
-            payment_method_types=["card"],
-            line_items=line_items_stripe,
-            mode="payment",
-            success_url=f"{settings.FRONTEND_URL}/checkout/success?order_id={order.id}&session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{settings.FRONTEND_URL}/cart?cancelled=true",
-            metadata={"order_id": str(order.id)},
-        )
-        order.stripe_session_id = session.id
+        try:
+            session = stripe.checkout.Session.create(
+                line_items=line_items_stripe,  # type: ignore[arg-type]
+                mode="payment",
+                success_url=f"{frontend_url}/checkout/success?order_id={order.id}&session_id={{CHECKOUT_SESSION_ID}}",
+                cancel_url=f"{frontend_url}/cart?cancelled=true",
+                metadata={"order_id": str(order.id)},
+            )
+        except Exception as exc:
+            _rollback_order(order, payload.items, db)
+            raise HTTPException(status_code=502, detail=f"Stripe checkout error: {str(exc)}")
+
+        setattr(order, "stripe_session_id", session.id)
         db.commit()
         return {"checkout_url": session.url, "order_id": order.id, "mode": "stripe"}
 
     demo_session_id = f"cs_test_demo_{order.id}"
-    order.stripe_session_id = demo_session_id
+    setattr(order, "stripe_session_id", demo_session_id)
     db.commit()
     return {
-        "checkout_url": f"{settings.FRONTEND_URL}/checkout/success?order_id={order.id}&session_id={demo_session_id}&demo=true",
+        "checkout_url": f"{frontend_url}/checkout/success?order_id={order.id}&session_id={demo_session_id}&demo=true",
         "order_id": order.id,
         "mode": "stripe_demo",
     }
 
 
-@router.post("/{order_id}/confirm", response_model=OrderOut)
+@router.post(
+    "/{order_id}/confirm",
+    response_model=OrderOut,
+    responses={
+        400: {"description": "Stripe payment not completed"},
+        403: {"description": "Not authorized"},
+        404: {"description": "Order not found"},
+    },
+)
 def confirm_order_payment(
     order_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
     session_id: Optional[str] = None,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
 ):
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
@@ -159,48 +237,30 @@ def confirm_order_payment(
 
     if order.payment_status != "paid":
         settings = get_settings()
-        if (
-            settings.STRIPE_SECRET_KEY
-            and settings.STRIPE_SECRET_KEY.startswith("sk_")
-            and session_id
+        is_live_stripe = (
+            settings.STRIPE_SECRET_KEY.startswith("sk_")
+            and session_id is not None
             and not session_id.startswith("cs_test_demo_")
-        ):
+        )
+        if is_live_stripe and session_id:
             stripe.api_key = settings.STRIPE_SECRET_KEY
             session = stripe.checkout.Session.retrieve(session_id)
             if session.payment_status != "paid":
                 raise HTTPException(status_code=400, detail="Stripe payment not completed")
 
-        order.payment_status = "paid"
-        order.status = OrderStatus.CONFIRMED
-        db.add(
-            Notification(
-                user_id=order.buyer_id,
-                title="Payment Confirmed",
-                body=f"Order #{order.id} (${order.total_amount:.2f}) is confirmed and being prepared.",
-            )
-        )
-        notified_sellers = set()
-        for item in order.items:
-            if item.product and item.product.seller_id not in notified_sellers:
-                notified_sellers.add(item.product.seller_id)
-                db.add(
-                    Notification(
-                        user_id=item.product.seller_id,
-                        title="New Paid Order",
-                        body=f"Order #{order.id} includes your item: {item.product.title}.",
-                    )
-                )
-        db.commit()
-        db.refresh(order)
+        _mark_order_paid(order, db)
 
     return serialize_order(order)
 
 
-@router.post("/webhook")
+@router.post(
+    "/webhook",
+    responses={400: {"description": "Invalid Stripe webhook signature"}},
+)
 async def stripe_webhook(
     request: Request,
-    stripe_signature: Optional[str] = Header(default=None, alias="Stripe-Signature"),
-    db: Session = Depends(get_db),
+    db: Annotated[Session, Depends(get_db)],
+    stripe_signature: Annotated[Optional[str], Header(alias="Stripe-Signature")] = None,
 ):
     settings = get_settings()
     payload = await request.body()
@@ -210,25 +270,24 @@ async def stripe_webhook(
         except Exception:
             raise HTTPException(status_code=400, detail="Invalid Stripe webhook signature")
     else:
-        import json
         event = json.loads(payload.decode("utf-8"))
 
-    if event.get("type") == "checkout.session.completed":
-        session_obj = event["data"]["object"]
-        order_id = session_obj.get("metadata", {}).get("order_id")
+    event_type = event["type"] if isinstance(event, dict) else getattr(event, "type", None)
+    if event_type == "checkout.session.completed":
+        data_obj = event["data"]["object"] if isinstance(event, dict) else event.data.object
+        metadata = data_obj.get("metadata", {}) if isinstance(data_obj, dict) else getattr(data_obj, "metadata", {})
+        order_id = metadata.get("order_id") if metadata else None
         if order_id:
             order = db.query(Order).filter(Order.id == int(order_id)).first()
             if order and order.payment_status != "paid":
-                order.payment_status = "paid"
-                order.status = OrderStatus.CONFIRMED
-                db.commit()
+                _mark_order_paid(order, db)
     return {"received": True}
 
 
 @router.get("", response_model=list[OrderOut])
 def list_orders(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
 ):
     if current_user.role == UserRole.ADMIN:
         orders = db.query(Order).order_by(Order.created_at.desc()).all()
@@ -252,12 +311,19 @@ def list_orders(
     return [serialize_order(o) for o in orders]
 
 
-@router.patch("/{order_id}/status", response_model=OrderOut)
+@router.patch(
+    "/{order_id}/status",
+    response_model=OrderOut,
+    responses={
+        403: {"description": "Not authorized for this order"},
+        404: {"description": "Order not found"},
+    },
+)
 def update_order_status(
     order_id: int,
     payload: OrderStatusUpdate,
-    current_user: User = Depends(require_roles(UserRole.SELLER, UserRole.ADMIN)),
-    db: Session = Depends(get_db),
+    current_user: Annotated[User, Depends(require_roles(UserRole.SELLER, UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
 ):
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
@@ -268,7 +334,7 @@ def update_order_status(
         if not owns_item:
             raise HTTPException(status_code=403, detail="Not authorized for this order")
 
-    order.status = payload.status
+    setattr(order, "status", payload.status)
     db.add(
         Notification(
             user_id=order.buyer_id,
