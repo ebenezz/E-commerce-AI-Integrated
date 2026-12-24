@@ -6,20 +6,22 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
+GEMINI_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
 
-def _call_gemini(prompt: str) -> str | None:
+
+def _call_gemini(prompt: str) -> tuple[str, str] | None:
     settings = get_settings()
     if not settings.GEMINI_API_KEY:
         return None
     client = genai.Client(api_key=settings.GEMINI_API_KEY)
-    for model_name in ("gemini-2.5-flash", "gemini-2.0-flash"):
+    for model_name in GEMINI_MODELS:
         try:
             response = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
             )
             if response.text:
-                return response.text.strip()
+                return response.text.strip(), model_name
         except Exception as exc:
             logger.warning("Gemini call failed for %s: %s", model_name, exc)
     return None
@@ -33,9 +35,9 @@ def generate_chat_reply(message: str, catalog_context: str, order_context: str) 
         f"User orders:\n{order_context}\n\n"
         f"User question: {message}"
     )
-    text = _call_gemini(prompt)
-    if text:
-        return text, "gemini-2.5-flash"
+    result = _call_gemini(prompt)
+    if result:
+        return result
 
     # Deterministic fallback when no GEMINI_API_KEY is configured
     if catalog_context and catalog_context != "None":
@@ -57,14 +59,16 @@ def generate_listing_copy(title: str, category: str, condition: str) -> tuple[st
         f"for: Title='{title}', Category='{category}', Condition='{condition}'. "
         "Format exactly as:\nDESCRIPTION: <text>\nTAGS: <tag1,tag2,tag3,tag4>"
     )
-    text = _call_gemini(prompt)
-    if text and "DESCRIPTION:" in text and "TAGS:" in text:
-        try:
-            desc_part = text.split("DESCRIPTION:", 1)[1].split("TAGS:", 1)[0].strip()
-            tags_part = text.split("TAGS:", 1)[1].strip()
-            return desc_part, tags_part, "gemini-2.5-flash"
-        except Exception:
-            pass
+    result = _call_gemini(prompt)
+    if result:
+        text, model_name = result
+        if "DESCRIPTION:" in text and "TAGS:" in text:
+            try:
+                desc_part = text.split("DESCRIPTION:", 1)[1].split("TAGS:", 1)[0].strip()
+                tags_part = text.split("TAGS:", 1)[1].strip()
+                return desc_part, tags_part, model_name
+            except Exception:
+                pass
 
     fallback_desc = (
         f"High-quality {title} in {condition.replace('_', ' ')} condition, "
@@ -81,14 +85,16 @@ def translate_listing(title: str, description: str, target_language: str) -> tup
         "Format exactly as:\nTITLE: <translated title>\nDESCRIPTION: <translated description>\n\n"
         f"Title: {title}\nDescription: {description}"
     )
-    text = _call_gemini(prompt)
-    if text and "TITLE:" in text and "DESCRIPTION:" in text:
-        try:
-            t_part = text.split("TITLE:", 1)[1].split("DESCRIPTION:", 1)[0].strip()
-            d_part = text.split("DESCRIPTION:", 1)[1].strip()
-            return t_part, d_part, "gemini-2.5-flash"
-        except Exception:
-            pass
+    result = _call_gemini(prompt)
+    if result:
+        text, model_name = result
+        if "TITLE:" in text and "DESCRIPTION:" in text:
+            try:
+                t_part = text.split("TITLE:", 1)[1].split("DESCRIPTION:", 1)[0].strip()
+                d_part = text.split("DESCRIPTION:", 1)[1].strip()
+                return t_part, d_part, model_name
+            except Exception:
+                pass
 
     return f"[{target_language}] {title}", f"[{target_language}] {description}", "local-fallback"
 
@@ -98,9 +104,9 @@ def generate_admin_summary(stats_text: str) -> tuple[str, str]:
         "You are an e-commerce analytics advisor. Summarize these store metrics in 3 short bullet points "
         "with one actionable recommendation:\n" + stats_text
     )
-    text = _call_gemini(prompt)
-    if text:
-        return text, "gemini-2.5-flash"
+    result = _call_gemini(prompt)
+    if result:
+        return result
     return (
         f"Store Summary:\n{stats_text}\n• Recommendation: Feature top-selling categories on the homepage and send restock alerts for low-inventory items.",
         "local-fallback",
