@@ -1,21 +1,28 @@
+import logging
+
 from google import genai
 
 from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 def _call_gemini(prompt: str) -> str | None:
     settings = get_settings()
     if not settings.GEMINI_API_KEY:
         return None
-    try:
-        client = genai.Client(api_key=settings.GEMINI_API_KEY)
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-        )
-        return response.text.strip() if response.text else None
-    except Exception:
-        return None
+    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    for model_name in ("gemini-2.5-flash", "gemini-2.0-flash"):
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+            )
+            if response.text:
+                return response.text.strip()
+        except Exception as exc:
+            logger.warning("Gemini call failed for %s: %s", model_name, exc)
+    return None
 
 
 def generate_chat_reply(message: str, catalog_context: str, order_context: str) -> tuple[str, str]:
