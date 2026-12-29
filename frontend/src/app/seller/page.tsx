@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { apiFetch, Order, Product } from "@/lib/api";
+import { apiFetch, Order, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import {
   Button,
@@ -13,6 +13,7 @@ import {
   Input,
   Modal,
   SparklesIcon,
+  StarRating,
   StatCard,
   Table,
   TableColumn,
@@ -33,6 +34,7 @@ export default function SellerDashboardPage() {
   const [activeTab, setActiveTab] = useState("overview");
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [sellerReviews, setSellerReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
 
@@ -66,10 +68,12 @@ export default function SellerDashboardPage() {
       Promise.all([
         apiFetch<Product[]>(`/api/products?seller_id=${user.id}`),
         apiFetch<Order[]>("/api/orders", {}, token),
+        apiFetch<Review[]>("/api/reviews/seller", {}, token),
       ])
-        .then(([p, o]) => {
+        .then(([p, o, r]) => {
           setProducts(p);
           setOrders(o);
+          setSellerReviews(r);
         })
         .finally(() => setLoading(false));
     } else if (ready) {
@@ -220,10 +224,27 @@ export default function SellerDashboardPage() {
     },
     { key: "category", header: "Category", render: (p) => <span className="text-xs text-slate-500">{p.category}</span> },
     { key: "price", header: "Price", render: (p) => <span className="font-bold">${p.price.toFixed(2)}</span> },
+    {
+      key: "rating",
+      header: "Rating",
+      render: (p) =>
+        p.avg_rating ? (
+          <div className="flex items-center gap-1.5 text-xs">
+            <StarRating value={Math.round(p.avg_rating)} size="sm" />
+            <span className="text-slate-500">({p.review_count})</span>
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">No reviews</span>
+        ),
+    },
     { key: "stock", header: "Stock", render: (p) => <span>{p.stock} left</span> },
   ];
 
   const totalSales = orders.reduce((acc, o) => acc + o.total_amount, 0);
+  const avgStoreRating =
+    sellerReviews.length > 0
+      ? (sellerReviews.reduce((acc, r) => acc + r.rating, 0) / sellerReviews.length).toFixed(1)
+      : "—";
 
   return (
     <DashboardShell
@@ -235,6 +256,7 @@ export default function SellerDashboardPage() {
         { id: "overview", label: "Overview" },
         { id: "listings", label: "My Listings", badge: products.length },
         { id: "orders", label: "Orders & Fulfillment", badge: orders.length },
+        { id: "reviews", label: "Ratings & Reviews", badge: sellerReviews.length },
       ]}
       headerAction={
         <div className="flex items-center gap-2">
@@ -255,10 +277,15 @@ export default function SellerDashboardPage() {
 
       {activeTab === "overview" && (
         <div className="space-y-8">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Active Listings" value={products.length} />
             <StatCard label="Incoming Orders" value={orders.length} />
             <StatCard label="Order Volume" value={`$${totalSales.toFixed(2)}`} />
+            <StatCard
+              label="Store Rating"
+              value={avgStoreRating === "—" ? "No ratings" : `${avgStoreRating} ★`}
+              hint={`${sellerReviews.length} total reviews`}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -292,6 +319,53 @@ export default function SellerDashboardPage() {
           <CardHeader title="Orders & Fulfillment" subtitle="Update shipping & delivery status" />
           <div className="p-4">
             <Table columns={orderColumns} data={orders} keyExtractor={(o) => o.id} emptyText="No orders yet." />
+          </div>
+        </Card>
+      )}
+
+      {activeTab === "reviews" && (
+        <Card>
+          <CardHeader
+            title={`Customer Ratings & Reviews (${sellerReviews.length})`}
+            subtitle={`Store average: ${avgStoreRating === "—" ? "No ratings yet" : `${avgStoreRating} / 5.0`}`}
+          />
+          <div className="p-4">
+            {sellerReviews.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">No customer reviews on your listings yet.</p>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {sellerReviews.map((r) => (
+                  <div key={r.id} className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {r.product_image && (
+                          <img
+                            src={r.product_image}
+                            alt={r.product_title || "Product"}
+                            className="h-10 w-10 rounded-lg object-cover"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <Link
+                            href={`/products/${r.product_id}`}
+                            className="block truncate text-sm font-bold text-slate-900 hover:text-[#5B21B6]"
+                          >
+                            {r.product_title || `Product #${r.product_id}`}
+                          </Link>
+                          <p className="text-[11px] text-slate-500">by {r.buyer_name}</p>
+                        </div>
+                      </div>
+                      <StarRating value={r.rating} size="sm" />
+                    </div>
+                    {r.comment ? (
+                      <p className="text-sm text-slate-700">{r.comment}</p>
+                    ) : (
+                      <p className="text-xs italic text-slate-400">Rating only (no comment)</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </Card>
       )}

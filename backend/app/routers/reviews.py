@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
+from app.core.security import get_current_user, require_roles
 from app.db.database import get_db
-from app.db.models import Product, Review, User
+from app.db.models import Product, Review, User, UserRole
 
 router = APIRouter(prefix="/api/products", tags=["reviews"])
 my_reviews_router = APIRouter(prefix="/api/reviews", tags=["reviews"])
@@ -106,6 +106,34 @@ def list_my_reviews(
             product_id=r.product_id,
             buyer_id=r.buyer_id,
             buyer_name=current_user.full_name,
+            rating=r.rating,
+            comment=r.comment,
+            created_at=r.created_at.isoformat(),
+            product_title=r.product.title if r.product else f"Product #{r.product_id}",
+            product_image=r.product.image_url if r.product else None,
+        )
+        for r in reviews
+    ]
+
+
+@my_reviews_router.get("/seller", response_model=list[ReviewOut])
+def list_seller_reviews(
+    current_user: Annotated[User, Depends(require_roles(UserRole.SELLER, UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    reviews = (
+        db.query(Review)
+        .join(Product, Product.id == Review.product_id)
+        .filter(Product.seller_id == current_user.id)
+        .order_by(Review.created_at.desc())
+        .all()
+    )
+    return [
+        ReviewOut(
+            id=r.id,
+            product_id=r.product_id,
+            buyer_id=r.buyer_id,
+            buyer_name=r.buyer.full_name if r.buyer else "Buyer",
             rating=r.rating,
             comment=r.comment,
             created_at=r.created_at.isoformat(),
