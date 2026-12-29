@@ -13,9 +13,6 @@ export default function CartPage() {
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"stripe" | "chapa">("chapa");
-  const [chapaWallet, setChapaWallet] = useState<"Telebirr" | "CBE Birr" | "M-Pesa" | "Card / Bank">("Telebirr");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [phoneError, setPhoneError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -48,16 +45,6 @@ export default function CartPage() {
       return;
     }
     setAddressError("");
-
-    if (paymentMethod === "chapa") {
-      const cleanedPhone = phoneNumber.replace(/\s+/g, "");
-      if (!/^(09|07)\d{8}$/.test(cleanedPhone) && !/^\+251(9|7)\d{8}$/.test(cleanedPhone)) {
-        setPhoneError("Enter a valid Ethiopian phone number (e.g. 0911223344 or 0711223344).");
-        return;
-      }
-      setPhoneError("");
-    }
-
     setError("");
     setLoading(true);
     try {
@@ -69,12 +56,6 @@ export default function CartPage() {
             items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity })),
             shipping_address: address.trim(),
             payment_method: paymentMethod,
-            ...(paymentMethod === "chapa"
-              ? {
-                  chapa_wallet: chapaWallet,
-                  phone_number: phoneNumber.replace(/\s+/g, ""),
-                }
-              : {}),
           }),
         },
         token
@@ -204,41 +185,6 @@ export default function CartPage() {
               </button>
             </div>
           </div>
-
-          {paymentMethod === "chapa" && (
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-              <div>
-                <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Select Wallet
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  {(["Telebirr", "CBE Birr", "M-Pesa", "Card / Bank"] as const).map((wallet) => (
-                    <button
-                      key={wallet}
-                      type="button"
-                      onClick={() => setChapaWallet(wallet)}
-                      className={`rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${
-                        chapaWallet === wallet
-                          ? "border-[#5B21B6] bg-[#5B21B6] text-white"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                      }`}
-                    >
-                      {wallet}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <Input
-                label="Paying Phone Number"
-                type="tel"
-                value={phoneNumber}
-                error={phoneError}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                placeholder="0911223344"
-              />
-            </div>
-          )}
 
           {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
 
