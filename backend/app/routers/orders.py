@@ -40,6 +40,8 @@ class OrderItemOut(BaseModel):
 class OrderOut(BaseModel):
     id: int
     buyer_id: int
+    buyer_name: Optional[str] = None
+    buyer_email: Optional[str] = None
     status: OrderStatus
     total_amount: float
     shipping_address: str
@@ -53,6 +55,8 @@ def serialize_order(order: Order) -> OrderOut:
     return OrderOut(
         id=order.id,
         buyer_id=order.buyer_id,
+        buyer_name=order.buyer.full_name if order.buyer else None,
+        buyer_email=order.buyer.email if order.buyer else None,
         status=order.status,
         total_amount=round(float(order.total_amount), 2),
         shipping_address=order.shipping_address,

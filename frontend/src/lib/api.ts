@@ -10,6 +10,8 @@ export interface User {
   store_name?: string | null;
   is_active: boolean;
   created_at: string;
+  orders_count?: number;
+  products_count?: number;
 }
 
 export interface Product {
@@ -49,6 +51,8 @@ export interface OrderItem {
 export interface Order {
   id: number;
   buyer_id: number;
+  buyer_name?: string | null;
+  buyer_email?: string | null;
   status: "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
   total_amount: number;
   shipping_address: string;

@@ -2,11 +2,12 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, require_roles
 from app.db.database import get_db
-from app.db.models import Notification, Product, User, UserRole
+from app.db.models import Notification, Order, Product, User, UserRole
 from app.routers.products import get_active_product_items, serialize_product
 from app.schemas.schemas import ProductOut, UserOut
 from models.predictor import ml_predictor
@@ -29,7 +30,23 @@ class AdminUserUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 
-@router.get("/users", response_model=list[UserOut])
+class AdminUserOut(UserOut):
+    orders_count: int = 0
+    products_count: int = 0
+
+
+def _serialize_admin_user(u: User, db: Session) -> AdminUserOut:
+    orders_count = db.query(func.count(Order.id)).filter(Order.buyer_id == u.id).scalar() or 0
+    products_count = db.query(func.count(Product.id)).filter(Product.seller_id == u.id).scalar() or 0
+    base = UserOut.model_validate(u)
+    return AdminUserOut(
+        **base.model_dump(),
+        orders_count=int(orders_count),
+        products_count=int(products_count),
+    )
+
+
+@router.get("/users", response_model=list[AdminUserOut])
 def list_users(
     _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
     db: Annotated[Session, Depends(get_db)],
@@ -43,7 +60,7 @@ def list_users(
         like = f"%{search.strip()}%"
         query = query.filter((User.full_name.ilike(like)) | (User.email.ilike(like)))
     users = query.order_by(User.created_at.desc()).all()
-    return [UserOut.model_validate(u) for u in users]
+    return [_serialize_admin_user(u, db) for u in users]
 
 
 @router.post(

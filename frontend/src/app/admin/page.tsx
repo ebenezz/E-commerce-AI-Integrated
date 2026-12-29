@@ -246,6 +246,15 @@ export default function AdminDashboardPage() {
       ),
     },
     {
+      key: "activity",
+      header: "DB Activity",
+      render: (u) => (
+        <span className="text-xs text-slate-600">
+          {u.role === "seller" ? `${u.products_count ?? 0} listings` : `${u.orders_count ?? 0} orders`}
+        </span>
+      ),
+    },
+    {
       key: "status",
       header: "Status",
       render: (u) => (
@@ -309,6 +318,16 @@ export default function AdminDashboardPage() {
 
   const orderColumns: TableColumn<Order>[] = [
     { key: "id", header: "Order", render: (o) => <span className="font-bold">#{o.id}</span> },
+    {
+      key: "buyer",
+      header: "Buyer",
+      render: (o) => (
+        <div>
+          <p className="text-xs font-semibold text-slate-900">{o.buyer_name || `User #${o.buyer_id}`}</p>
+          {o.buyer_email && <p className="text-[11px] text-slate-500">{o.buyer_email}</p>}
+        </div>
+      ),
+    },
     { key: "address", header: "Shipping", render: (o) => <span className="text-xs text-slate-500">{o.shipping_address}</span> },
     { key: "status", header: "Status", render: (o) => <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-[#5B21B6] capitalize">{o.status}</span> },
     { key: "total", header: "Total", render: (o) => <span className="font-bold">${o.total_amount.toFixed(2)}</span> },

@@ -47,9 +47,7 @@ export default function SellerDashboardPage() {
   const [tags, setTags] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("10");
-  const [imageUrl, setImageUrl] = useState(
-    "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600"
-  );
+  const [imageUrl, setImageUrl] = useState("");
 
   const [aiSuggestion, setAiSuggestion] = useState<{
     suggested_price: number;

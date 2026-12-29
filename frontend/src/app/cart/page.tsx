@@ -10,7 +10,7 @@ import { Button, Card, Input } from "@/components/ui";
 export default function CartPage() {
   const { user, cart, token, ready, updateCartQty, removeFromCart } = useApp();
   const router = useRouter();
-  const [address, setAddress] = useState("Bole Sub-City, Addis Ababa");
+  const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
