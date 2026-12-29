@@ -1,4 +1,5 @@
 import json
+import logging
 from typing import Annotated, Literal, Optional
 import uuid
 
@@ -13,6 +14,7 @@ from app.core.security import get_current_user, require_roles
 from app.db.database import get_db
 from app.db.models import Notification, Order, OrderItem, OrderStatus, Product, User, UserRole
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 
@@ -208,8 +210,8 @@ def create_checkout(
                 "tx_ref": tx_ref,
                 "return_url": f"{frontend_url}/checkout/success?order_id={order.id}&tx_ref={tx_ref}&provider=chapa",
                 "customization": {
-                    "title": f"ShopAI Order #{order.id}",
-                    "description": "ShopAI Marketplace Checkout",
+                    "title": "ShopAI Checkout",
+                    "description": f"Order {order.id} payment",
                 },
             }
             try:
@@ -225,8 +227,10 @@ def create_checkout(
                 data = resp.json()
                 checkout_url = data.get("data", {}).get("checkout_url") if isinstance(data, dict) else None
                 if resp.status_code != 200 or data.get("status") != "success" or not checkout_url:
+                    logger.warning("Chapa initialize failed (%s): %s", resp.status_code, data)
                     raise ValueError(data.get("message", f"HTTP {resp.status_code}"))
             except Exception as exc:
+                logger.warning("Chapa checkout error for order %s: %s", order.id, exc)
                 _rollback_order(order, payload.items, db)
                 raise HTTPException(status_code=502, detail=f"Chapa checkout error: {str(exc)}")
 
