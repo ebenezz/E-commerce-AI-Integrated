@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { apiFetch, Order, Product, Review } from "@/lib/api";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { API_BASE, apiFetch, Order, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import {
   ActionMenu,
@@ -107,6 +107,34 @@ export default function SellerDashboardPage() {
   const [editStock, setEditStock] = useState("0");
   const [editImageUrl, setEditImageUrl] = useState("");
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const createFileRef = useRef<HTMLInputElement>(null);
+  const editFileRef = useRef<HTMLInputElement>(null);
+
+  const handleImageUpload = async (file: File, onSuccess: (url: string) => void) => {
+    if (!token) return;
+    setUploadingImage(true);
+    setMsg("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`${API_BASE}/api/products/upload-image`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: "Upload failed" }));
+        throw new Error(err.detail || "Upload failed");
+      }
+      const data = (await res.json()) as { image_url: string };
+      onSuccess(data.image_url);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Image upload failed");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
 
   useEffect(() => {
     if (ready && user && token && (user.role === "seller" || user.role === "admin")) {
@@ -940,12 +968,40 @@ export default function SellerDashboardPage() {
             />
           </div>
 
-          <Input
-            label="Image URL"
-            type="url"
-            value={imageUrl}
-            onChange={(e) => setImageUrl(e.target.value)}
-          />
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-slate-700">Product Image</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                ref={createFileRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleImageUpload(file, setImageUrl);
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={uploadingImage}
+                onClick={() => createFileRef.current?.click()}
+              >
+                {uploadingImage ? "Uploading..." : "Upload Image"}
+              </Button>
+              <span className="text-[11px] text-slate-400">or paste an image URL below</span>
+            </div>
+            <Input
+              type="url"
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+              placeholder="https://... or uploaded image"
+            />
+            {imageUrl && (
+              <img src={imageUrl} alt="Preview" className="h-24 w-24 rounded-xl border border-slate-200 object-cover" />
+            )}
+          </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
@@ -1065,12 +1121,40 @@ export default function SellerDashboardPage() {
             />
           </div>
 
-          <Input
-            label="Image URL"
-            type="url"
-            value={editImageUrl}
-            onChange={(e) => setEditImageUrl(e.target.value)}
-          />
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-slate-700">Product Image</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                ref={editFileRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleImageUpload(file, setEditImageUrl);
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={uploadingImage}
+                onClick={() => editFileRef.current?.click()}
+              >
+                {uploadingImage ? "Uploading..." : "Upload Image"}
+              </Button>
+              <span className="text-[11px] text-slate-400">or paste an image URL below</span>
+            </div>
+            <Input
+              type="url"
+              value={editImageUrl}
+              onChange={(e) => setEditImageUrl(e.target.value)}
+              placeholder="https://... or uploaded image"
+            />
+            {editImageUrl && (
+              <img src={editImageUrl} alt="Preview" className="h-24 w-24 rounded-xl border border-slate-200 object-cover" />
+            )}
+          </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setEditingProduct(null)}>

@@ -1,6 +1,8 @@
+from pathlib import Path
 from typing import Annotated, Optional
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -11,6 +13,37 @@ from app.schemas.schemas import ProductCreate, ProductOut, ProductUpdate
 from models.predictor import ml_predictor
 
 router = APIRouter(prefix="/api/products", tags=["products"])
+
+UPLOADS_DIR = Path(__file__).resolve().parents[2] / "uploads"
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
+
+
+@router.post(
+    "/upload-image",
+    responses={400: {"description": "Unsupported or oversized image"}},
+)
+async def upload_product_image(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    _: Annotated[User, Depends(require_roles(UserRole.SELLER, UserRole.ADMIN))],
+):
+    ext = ALLOWED_IMAGE_TYPES.get(file.content_type or "")
+    if not ext:
+        raise HTTPException(status_code=400, detail="Only JPG, PNG, WEBP, or GIF images are allowed")
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}{ext}"
+    dest = UPLOADS_DIR / filename
+    content = await file.read()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Image size must be under 5MB")
+    dest.write_bytes(content)
+    base = str(request.base_url).rstrip("/")
+    return {"image_url": f"{base}/uploads/{filename}"}
 
 
 def get_active_product_items(db: Session) -> list[tuple[int, str]]:

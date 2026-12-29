@@ -5,6 +5,7 @@ backend/__pycache__/
 *.pyc
 backend/*.db
 backend/.env
+backend/uploads/
 models/artifacts/*.joblib
 
 # Frontend
