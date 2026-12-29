@@ -8,6 +8,7 @@ export { Input, Textarea } from "./FormControls";
 export { Modal } from "./Modal";
 export { Pagination } from "./Pagination";
 export { ProductFilter } from "./ProductFilter";
+export { StarRating } from "./StarRating";
 export { Table } from "./Table";
 export type { TableColumn } from "./Table";
 export * from "./Icons";

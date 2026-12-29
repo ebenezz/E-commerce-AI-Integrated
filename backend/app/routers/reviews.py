@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -9,11 +9,12 @@ from app.db.database import get_db
 from app.db.models import Product, Review, User
 
 router = APIRouter(prefix="/api/products", tags=["reviews"])
+my_reviews_router = APIRouter(prefix="/api/reviews", tags=["reviews"])
 
 
 class ReviewCreate(BaseModel):
     rating: int = Field(ge=1, le=5)
-    comment: str = Field(min_length=3, max_length=1000)
+    comment: Optional[str] = Field(default="", max_length=1000)
 
 
 class ReviewOut(BaseModel):
@@ -24,10 +25,12 @@ class ReviewOut(BaseModel):
     rating: int
     comment: str
     created_at: str
+    product_title: Optional[str] = None
+    product_image: Optional[str] = None
 
 
 @router.get("/{product_id}/reviews", response_model=list[ReviewOut])
-def list_reviews(product_id: int, db: Session = Depends(get_db)):
+def list_reviews(product_id: int, db: Annotated[Session, Depends(get_db)]):
     reviews = (
         db.query(Review)
         .filter(Review.product_id == product_id)
@@ -48,12 +51,17 @@ def list_reviews(product_id: int, db: Session = Depends(get_db)):
     ]
 
 
-@router.post("/{product_id}/reviews", response_model=ReviewOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{product_id}/reviews",
+    response_model=ReviewOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={404: {"description": "Product not found"}},
+)
 def create_review(
     product_id: int,
     payload: ReviewCreate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
 ):
     product = db.query(Product).filter(Product.id == product_id).first()
     if not product:
@@ -63,7 +71,7 @@ def create_review(
         product_id=product_id,
         buyer_id=current_user.id,
         rating=payload.rating,
-        comment=payload.comment,
+        comment=(payload.comment or "").strip(),
     )
     db.add(review)
     db.commit()
@@ -76,4 +84,33 @@ def create_review(
         rating=review.rating,
         comment=review.comment,
         created_at=review.created_at.isoformat(),
+        product_title=product.title,
+        product_image=product.image_url,
     )
+
+
+@my_reviews_router.get("/mine", response_model=list[ReviewOut])
+def list_my_reviews(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    reviews = (
+        db.query(Review)
+        .filter(Review.buyer_id == current_user.id)
+        .order_by(Review.created_at.desc())
+        .all()
+    )
+    return [
+        ReviewOut(
+            id=r.id,
+            product_id=r.product_id,
+            buyer_id=r.buyer_id,
+            buyer_name=current_user.full_name,
+            rating=r.rating,
+            comment=r.comment,
+            created_at=r.created_at.isoformat(),
+            product_title=r.product.title if r.product else f"Product #{r.product_id}",
+            product_image=r.product.image_url if r.product else None,
+        )
+        for r in reviews
+    ]

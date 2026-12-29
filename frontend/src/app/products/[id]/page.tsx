@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { apiFetch, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import { ProductCard } from "@/components/ProductCard";
-import { Button, Dropdown, Input, Textarea } from "@/components/ui";
+import { Button, Input, StarRating, Textarea } from "@/components/ui";
 
 function ProductDetailContent() {
   const { id } = useParams<{ id: string }>();
@@ -20,9 +20,8 @@ function ProductDetailContent() {
   const [translated, setTranslated] = useState<{ title: string; description: string; lang: string } | null>(null);
   const [translating, setTranslating] = useState(false);
 
-  const [rating, setRating] = useState("5");
+  const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
-  const [reviewError, setReviewError] = useState("");
 
   const [chatText, setChatText] = useState("");
   const [chatError, setChatError] = useState("");
@@ -70,16 +69,11 @@ function ProductDetailContent() {
       router.push("/login");
       return;
     }
-    if (comment.trim().length < 3) {
-      setReviewError("Please write at least 3 characters.");
-      return;
-    }
-    setReviewError("");
     const created = await apiFetch<Review>(
       `/api/products/${id}/reviews`,
       {
         method: "POST",
-        body: JSON.stringify({ rating: Number(rating), comment: comment.trim() }),
+        body: JSON.stringify({ rating, comment: comment.trim() }),
       },
       token
     );
@@ -241,9 +235,9 @@ function ProductDetailContent() {
                 <div key={r.id} className="rounded-2xl border border-slate-200 bg-white p-4">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-900">{r.buyer_name}</span>
-                    <span className="font-bold text-amber-500">{"★".repeat(r.rating)}</span>
+                    <StarRating value={r.rating} size="sm" />
                   </div>
-                  <p className="mt-1.5 text-sm text-slate-700">{r.comment}</p>
+                  {r.comment && <p className="mt-1.5 text-sm text-slate-700">{r.comment}</p>}
                 </div>
               ))}
             </div>
@@ -252,26 +246,18 @@ function ProductDetailContent() {
 
         <form noValidate onSubmit={handleReviewSubmit} className="h-fit rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <h3 className="text-base font-bold text-slate-900">Write a Review</h3>
-          <Dropdown
-            label="Rating"
-            fullWidth
-            value={rating}
-            onChange={setRating}
-            options={[
-              { label: "5 Stars — Excellent", value: "5" },
-              { label: "4 Stars — Good", value: "4" },
-              { label: "3 Stars — Average", value: "3" },
-              { label: "2 Stars — Fair", value: "2" },
-              { label: "1 Star — Poor", value: "1" },
-            ]}
-          />
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+              Your Rating ({rating} / 5)
+            </span>
+            <StarRating value={rating} onChange={setRating} size="lg" />
+          </div>
           <Textarea
-            label="Comment"
+            label="Comment (optional)"
             rows={3}
             value={comment}
-            error={reviewError}
             onChange={(e) => setComment(e.target.value)}
-            placeholder={user ? "Share your experience..." : "Sign in to leave a review"}
+            placeholder={user ? "Share your experience (optional)..." : "Sign in to leave a review"}
           />
           <Button type="submit">Submit Review</Button>
         </form>

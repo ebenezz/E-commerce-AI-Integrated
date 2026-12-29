@@ -48,6 +48,9 @@ export function Navbar() {
             <Link href="/" className="hover:text-[#5B21B6] transition">Home</Link>
             <Link href="/marketplace" className="hover:text-[#5B21B6] transition">Marketplace</Link>
             <Link href="/orders" className="hover:text-[#5B21B6] transition">Orders</Link>
+            {user && (
+              <Link href="/reviews" className="hover:text-[#5B21B6] transition">My Reviews</Link>
+            )}
             <Link href="/messages" className="hover:text-[#5B21B6] transition">Messages</Link>
             {user?.role === "seller" && (
               <Link href="/seller" className="font-semibold text-[#5B21B6] hover:text-[#4C1D95]">

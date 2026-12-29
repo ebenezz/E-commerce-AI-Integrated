@@ -66,6 +66,8 @@ export interface Review {
   rating: number;
   comment: string;
   created_at: string;
+  product_title?: string | null;
+  product_image?: string | null;
 }
 
 export interface NotificationItem {
