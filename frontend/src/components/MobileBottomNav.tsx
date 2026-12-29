@@ -4,7 +4,7 @@ import React, { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/context/AppContext";
-import { CartIcon, SearchIcon } from "@/components/ui";
+import { CartIcon } from "@/components/ui";
 
 function MobileBottomNavContent() {
   const pathname = usePathname();
@@ -37,13 +37,17 @@ function MobileBottomNavContent() {
         </svg>
       ),
     },
-    {
-      href: "/cart",
-      label: "Cart",
-      active: pathname?.startsWith("/cart"),
-      badge: totalItems,
-      icon: <CartIcon className="h-5 w-5" />,
-    },
+    ...(user
+      ? [
+          {
+            href: "/cart",
+            label: "Cart",
+            active: pathname?.startsWith("/cart"),
+            badge: totalItems,
+            icon: <CartIcon className="h-5 w-5" />,
+          },
+        ]
+      : []),
     {
       href: "/messages",
       label: "Chat",
@@ -66,12 +70,9 @@ function MobileBottomNavContent() {
     },
   ];
 
-  // Keep SearchIcon imported cleanly if needed later
-  void SearchIcon;
-
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur md:hidden">
-      <div className="grid grid-cols-5 py-1.5">
+      <div className={`grid ${user ? "grid-cols-5" : "grid-cols-4"} py-1.5`}>
         {navItems.map((item) => (
           <Link
             key={item.label}

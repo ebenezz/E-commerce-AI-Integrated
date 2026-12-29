@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { apiFetch, NotificationItem, Product, User } from "@/lib/api";
 
 export interface CartEntry {
@@ -23,7 +24,7 @@ interface AppContextValue {
     store_name?: string;
   }) => Promise<User>;
   logout: () => void;
-  addToCart: (product: Product, qty?: number) => void;
+  addToCart: (product: Product, qty?: number) => boolean;
   updateCartQty: (productId: number, qty: number) => void;
   removeFromCart: (productId: number) => void;
   clearCart: () => void;
@@ -32,7 +33,17 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
+function loadUserCart(userId: number): CartEntry[] {
+  try {
+    const raw = localStorage.getItem(`shopai_cart_${userId}`);
+    return raw ? (JSON.parse(raw) as CartEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [cart, setCart] = useState<CartEntry[]>([]);
@@ -40,20 +51,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    localStorage.removeItem("shopai_cart");
     const savedToken = localStorage.getItem("shopai_token");
-    const savedCart = localStorage.getItem("shopai_cart");
-    if (savedCart) {
-      try {
-        setCart(JSON.parse(savedCart));
-      } catch {
-        // ignore invalid cart
-      }
-    }
     if (savedToken) {
       setToken(savedToken);
       apiFetch<User>("/api/auth/me", {}, savedToken)
         .then((u) => {
           setUser(u);
+          setCart(loadUserCart(u.id));
           return apiFetch<NotificationItem[]>("/api/notifications", {}, savedToken);
         })
         .then((notifs) => setNotifications(notifs))
@@ -61,6 +66,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           localStorage.removeItem("shopai_token");
           setToken(null);
           setUser(null);
+          setCart([]);
         })
         .finally(() => setReady(true));
     } else {
@@ -69,10 +75,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (ready) {
-      localStorage.setItem("shopai_cart", JSON.stringify(cart));
+    if (ready && user) {
+      localStorage.setItem(`shopai_cart_${user.id}`, JSON.stringify(cart));
     }
-  }, [cart, ready]);
+  }, [cart, ready, user]);
 
   const refreshNotifications = async () => {
     if (!token) return;
@@ -92,6 +98,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("shopai_token", res.access_token);
     setToken(res.access_token);
     setUser(res.user);
+    setCart(loadUserCart(res.user.id));
     const notifs = await apiFetch<NotificationItem[]>("/api/notifications", {}, res.access_token).catch(() => []);
     setNotifications(notifs);
     return res.user;
@@ -111,6 +118,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("shopai_token", res.access_token);
     setToken(res.access_token);
     setUser(res.user);
+    setCart([]);
     return res.user;
   };
 
@@ -118,10 +126,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem("shopai_token");
     setToken(null);
     setUser(null);
+    setCart([]);
     setNotifications([]);
   };
 
-  const addToCart = (product: Product, qty = 1) => {
+  const addToCart = (product: Product, qty = 1): boolean => {
+    if (!user || !token) {
+      router.push("/login");
+      return false;
+    }
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === product.id);
       if (existing) {
@@ -131,9 +144,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return [...prev, { product, quantity: qty }];
     });
+    return true;
   };
 
   const updateCartQty = (productId: number, qty: number) => {
+    if (!user) return;
     if (qty <= 0) {
       setCart((prev) => prev.filter((c) => c.product.id !== productId));
       return;
@@ -142,6 +157,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const removeFromCart = (productId: number) => {
+    if (!user) return;
     setCart((prev) => prev.filter((c) => c.product.id !== productId));
   };
 

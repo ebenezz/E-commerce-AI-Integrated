@@ -198,8 +198,9 @@ function ProductDetailContent() {
               variant="outline"
               disabled={product.stock <= 0}
               onClick={() => {
-                addToCart(product, 1);
-                router.push("/cart");
+                if (addToCart(product, 1)) {
+                  router.push("/cart");
+                }
               }}
             >
               Buy Now

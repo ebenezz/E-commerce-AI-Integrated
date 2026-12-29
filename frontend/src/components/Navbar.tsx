@@ -69,18 +69,20 @@ export function Navbar() {
         </form>
 
         <nav className="flex items-center gap-2.5 text-sm font-medium">
-          <Link
-            href="/cart"
-            className="relative hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-slate-700 hover:border-[#5B21B6]/40 hover:bg-slate-50 transition md:flex"
-          >
-            <CartIcon className="h-4 w-4 text-slate-600" />
-            <span>Cart</span>
-            {totalItems > 0 && (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#5B21B6] px-1.5 text-[11px] font-bold text-white">
-                {totalItems}
-              </span>
-            )}
-          </Link>
+          {user && (
+            <Link
+              href="/cart"
+              className="relative hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-slate-700 hover:border-[#5B21B6]/40 hover:bg-slate-50 transition md:flex"
+            >
+              <CartIcon className="h-4 w-4 text-slate-600" />
+              <span>Cart</span>
+              {totalItems > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#5B21B6] px-1.5 text-[11px] font-bold text-white">
+                  {totalItems}
+                </span>
+              )}
+            </Link>
+          )}
 
           {user && (
             <div className="relative">

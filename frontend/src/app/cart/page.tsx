@@ -8,7 +8,7 @@ import { useApp } from "@/context/AppContext";
 import { Button, Card, Input } from "@/components/ui";
 
 export default function CartPage() {
-  const { cart, token, updateCartQty, removeFromCart } = useApp();
+  const { user, cart, token, ready, updateCartQty, removeFromCart } = useApp();
   const router = useRouter();
   const [address, setAddress] = useState("Bole Sub-City, Addis Ababa");
   const [addressError, setAddressError] = useState("");
@@ -16,6 +16,22 @@ export default function CartPage() {
   const [error, setError] = useState("");
 
   const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+
+  if (!ready) {
+    return <div className="w-full p-8 text-slate-500">Loading cart...</div>;
+  }
+
+  if (!user || !token) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <h1 className="text-2xl font-bold text-slate-900">Sign in to use your cart</h1>
+        <p className="mt-2 text-sm text-slate-500">Create an account or sign in to add items and checkout.</p>
+        <Link href="/login" className="mt-6 inline-block">
+          <Button>Sign In</Button>
+        </Link>
+      </div>
+    );
+  }
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
