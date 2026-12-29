@@ -481,10 +481,10 @@ export default function SellerDashboardPage() {
       onSelect={setActiveTab}
       items={[
         { id: "overview", label: "Overview" },
-        { id: "listings", label: "My Listings", badge: products.length },
-        { id: "orders", label: "Orders & Fulfillment", badge: orders.length },
-        { id: "reviews", label: "Ratings & Reviews", badge: sellerReviews.length },
-        { id: "messages", label: "Messages", badge: threads.length },
+        { id: "listings", label: "My Listings" },
+        { id: "orders", label: "Orders & Fulfillment" },
+        { id: "reviews", label: "Ratings & Reviews" },
+        { id: "messages", label: "Messages" },
       ]}
       headerAction={
         <Button size="sm" onClick={() => setShowCreateModal(true)}>

@@ -694,11 +694,11 @@ export default function AdminDashboardPage() {
       onSelect={setActiveTab}
       items={[
         { id: "overview", label: "Overview & AI Insights" },
-        { id: "users", label: "User Management", badge: users.length },
-        { id: "products", label: "Listings Moderation", badge: products.length },
-        { id: "orders", label: "All Orders", badge: orders.length },
-        { id: "reviews", label: "Reviews Moderation", badge: reviews.length },
-        { id: "broadcast", label: "Broadcast Notifications", badge: notifications.length },
+        { id: "users", label: "User Management" },
+        { id: "products", label: "Listings Moderation" },
+        { id: "orders", label: "All Orders" },
+        { id: "reviews", label: "Reviews Moderation" },
+        { id: "broadcast", label: "Broadcast Notifications" },
       ]}
     >
       {feedback && (
