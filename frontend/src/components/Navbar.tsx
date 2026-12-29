@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { apiFetch, User } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import { BellIcon, Button, CartIcon, ChevronDownIcon, Input, Modal, SearchIcon } from "@/components/ui";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
 function getInitials(name: string) {
   const parts = name.trim().split(/\s+/);
@@ -249,6 +250,7 @@ function NavbarContent() {
         )}
 
         <nav className="flex items-center gap-2.5 text-sm font-medium">
+          <LanguageSwitcher />
           {!isPortal && user && (
             <Link
               href="/cart"

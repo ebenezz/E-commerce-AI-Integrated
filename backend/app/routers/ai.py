@@ -13,7 +13,6 @@ from app.services.ai_service import (
     generate_admin_summary,
     generate_chat_reply,
     generate_listing_copy,
-    translate_listing,
 )
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -42,19 +41,6 @@ class ListingHelperResponse(BaseModel):
     suggested_price: float
     price_min: float
     price_max: float
-    provider: str
-
-
-class TranslateRequest(BaseModel):
-    title: str
-    description: str
-    target_language: str = "Amharic"
-
-
-class TranslateResponse(BaseModel):
-    title: str
-    description: str
-    target_language: str
     provider: str
 
 
@@ -102,17 +88,6 @@ def listing_helper(payload: ListingHelperRequest):
         suggested_price=price_info["suggested_price"],
         price_min=price_info["price_min"],
         price_max=price_info["price_max"],
-        provider=provider,
-    )
-
-
-@router.post("/translate", response_model=TranslateResponse)
-def translate(payload: TranslateRequest):
-    t, d, provider = translate_listing(payload.title, payload.description, payload.target_language)
-    return TranslateResponse(
-        title=t,
-        description=d,
-        target_language=payload.target_language,
         provider=provider,
     )
 

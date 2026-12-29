@@ -17,9 +17,6 @@ function ProductDetailContent() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [translated, setTranslated] = useState<{ title: string; description: string; lang: string } | null>(null);
-  const [translating, setTranslating] = useState(false);
-
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
 
@@ -41,27 +38,6 @@ function ProductDetailContent() {
       })
       .finally(() => setLoading(false));
   }, [id]);
-
-  const handleTranslate = async (lang: string) => {
-    if (!product) return;
-    setTranslating(true);
-    try {
-      const res = await apiFetch<{ title: string; description: string; target_language: string }>(
-        "/api/ai/translate",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            title: product.title,
-            description: product.description,
-            target_language: lang,
-          }),
-        }
-      );
-      setTranslated({ title: res.title, description: res.description, lang: res.target_language });
-    } finally {
-      setTranslating(false);
-    }
-  };
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,9 +111,7 @@ function ProductDetailContent() {
             )}
           </div>
 
-          <h1 className="text-3xl font-bold text-slate-900">
-            {translated ? translated.title : product.title}
-          </h1>
+          <h1 className="text-3xl font-bold text-slate-900">{product.title}</h1>
 
           <div className="flex items-center gap-3">
             <span className="text-2xl font-bold text-slate-900">${product.price.toFixed(2)}</span>
@@ -146,35 +120,7 @@ function ProductDetailContent() {
             </span>
           </div>
 
-          <p className="text-sm leading-relaxed text-slate-700">
-            {translated ? translated.description : product.description}
-          </p>
-
-          {/* AI Auto-Translation Bar */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-xs font-medium text-slate-500">AI Translate:</span>
-            {["Amharic", "Spanish", "French", "Arabic"].map((lang) => (
-              <Button
-                key={lang}
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={translating}
-                onClick={() => handleTranslate(lang)}
-              >
-                {lang}
-              </Button>
-            ))}
-            {translated && (
-              <button
-                type="button"
-                onClick={() => setTranslated(null)}
-                className="text-xs font-medium text-[#5B21B6] hover:underline"
-              >
-                Reset
-              </button>
-            )}
-          </div>
+          <p className="text-sm leading-relaxed text-slate-700">{product.description}</p>
 
           <div className="flex gap-3 pt-2">
             <Button

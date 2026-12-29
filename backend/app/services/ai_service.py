@@ -83,26 +83,6 @@ def generate_listing_copy(title: str, category: str, condition: str) -> tuple[st
     return fallback_desc, ",".join(dict.fromkeys(words)), "local-fallback"
 
 
-def translate_listing(title: str, description: str, target_language: str) -> tuple[str, str, str]:
-    prompt = (
-        f"Translate the following product title and description into {target_language}. "
-        "Format exactly as:\nTITLE: <translated title>\nDESCRIPTION: <translated description>\n\n"
-        f"Title: {title}\nDescription: {description}"
-    )
-    result = _call_gemini(prompt)
-    if result:
-        text, model_name = result
-        if "TITLE:" in text and "DESCRIPTION:" in text:
-            try:
-                t_part = text.split("TITLE:", 1)[1].split("DESCRIPTION:", 1)[0].strip()
-                d_part = text.split("DESCRIPTION:", 1)[1].strip()
-                return t_part, d_part, model_name
-            except Exception:
-                pass
-
-    return f"[{target_language}] {title}", f"[{target_language}] {description}", "local-fallback"
-
-
 def generate_admin_summary(stats_text: str) -> tuple[str, str]:
     prompt = (
         "You are an e-commerce analytics advisor. Summarize these store metrics in 3 short bullet points "
