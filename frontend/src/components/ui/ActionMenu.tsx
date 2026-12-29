@@ -89,7 +89,7 @@ export function ActionMenu({
               left: coords.left,
               width: 176,
               transform: coords.openUp ? "translateY(-100%)" : undefined,
-              zIndex: 9999,
+              zIndex: 10050,
             }}
             className="overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-2xl"
           >

@@ -189,6 +189,23 @@ class AdminBroadcastIn(BaseModel):
     body: str = Field(min_length=3, max_length=400)
 
 
+class AdminProductOut(ProductOut):
+    orders_count: int = 0
+    units_sold: int = 0
+    revenue: float = 0.0
+
+
+class AdminNotificationOut(BaseModel):
+    id: int
+    user_id: int
+    recipient_name: str
+    recipient_email: str
+    title: str
+    body: str
+    is_read: bool
+    created_at: str
+
+
 class AdminReviewOut(BaseModel):
     id: int
     product_id: int
@@ -256,13 +273,34 @@ def get_admin_analytics(
     }
 
 
-@router.get("/products", response_model=list[ProductOut])
+@router.get("/products", response_model=list[AdminProductOut])
 def list_all_products(
     _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
     db: Annotated[Session, Depends(get_db)],
 ):
     products = db.query(Product).order_by(Product.created_at.desc()).all()
-    return [serialize_product(p, db) for p in products]
+    results: list[AdminProductOut] = []
+    for p in products:
+        base = serialize_product(p, db)
+        stats = (
+            db.query(
+                func.count(func.distinct(OrderItem.order_id)),
+                func.coalesce(func.sum(OrderItem.quantity), 0),
+                func.coalesce(func.sum(OrderItem.quantity * OrderItem.unit_price), 0.0),
+            )
+            .filter(OrderItem.product_id == p.id)
+            .first()
+        )
+        orders_cnt, units, rev = stats if stats is not None else (0, 0, 0.0)
+        results.append(
+            AdminProductOut(
+                **base.model_dump(),
+                orders_count=int(orders_cnt or 0),
+                units_sold=int(units or 0),
+                revenue=round(float(rev or 0.0), 2),
+            )
+        )
+    return results
 
 
 @router.patch(
@@ -343,6 +381,27 @@ def delete_review(
     db.delete(review)
     db.commit()
     return {"ok": True}
+
+
+@router.get("/notifications", response_model=list[AdminNotificationOut])
+def list_all_notifications(
+    _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    notifs = db.query(Notification).order_by(Notification.created_at.desc()).limit(100).all()
+    return [
+        AdminNotificationOut(
+            id=n.id,
+            user_id=n.user_id,
+            recipient_name=n.user.full_name if n.user else f"User #{n.user_id}",
+            recipient_email=n.user.email if n.user else "",
+            title=n.title,
+            body=n.body,
+            is_read=bool(n.is_read),
+            created_at=n.created_at.isoformat(),
+        )
+        for n in notifs
+    ]
 
 
 @router.post(

@@ -104,7 +104,7 @@ export function Dropdown({
               left: coords.left,
               minWidth: coords.width,
               transform: coords.openUp ? "translateY(-100%)" : undefined,
-              zIndex: 9999,
+              zIndex: 10050,
             }}
             className="max-h-56 overflow-y-auto rounded-2xl border border-slate-200 bg-white py-1 shadow-2xl"
           >

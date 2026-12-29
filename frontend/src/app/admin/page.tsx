@@ -51,7 +51,68 @@ interface AdminReview {
   created_at: string;
 }
 
+interface AdminNotification {
+  id: number;
+  user_id: number;
+  recipient_name: string;
+  recipient_email: string;
+  title: string;
+  body: string;
+  is_read: boolean;
+  created_at: string;
+}
+
 const PAGE_SIZE = 8;
+const ORDER_STEPS = [
+  { key: "pending", label: "Order Placed" },
+  { key: "confirmed", label: "Confirmed" },
+  { key: "shipped", label: "Shipped" },
+  { key: "delivered", label: "Delivered" },
+];
+
+function OrderProgressMini({ status }: Readonly<{ status: Order["status"] }>) {
+  if (status === "cancelled") {
+    return (
+      <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+        This order was cancelled.
+      </div>
+    );
+  }
+  const currentIdx = Math.max(0, ORDER_STEPS.findIndex((s) => s.key === status));
+  const pct = (currentIdx / (ORDER_STEPS.length - 1)) * 100;
+
+  return (
+    <div className="relative py-2">
+      <div className="absolute left-6 right-6 top-5 h-1 rounded-full bg-slate-200">
+        <div className="h-full rounded-full bg-[#5B21B6] transition-all" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="relative grid grid-cols-4 gap-2 text-center">
+        {ORDER_STEPS.map((step, idx) => {
+          const done = idx < currentIdx;
+          const active = idx === currentIdx;
+          return (
+            <div key={step.key} className="flex flex-col items-center">
+              <div
+                className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-[11px] font-bold ${
+                  done
+                    ? "border-[#5B21B6] bg-[#5B21B6] text-white"
+                    : active
+                    ? "border-[#5B21B6] bg-white text-[#5B21B6] ring-4 ring-violet-100"
+                    : "border-slate-200 bg-white text-slate-400"
+                }`}
+              >
+                {done ? "✓" : idx + 1}
+              </div>
+              <span className={`mt-1.5 text-[11px] font-semibold ${done || active ? "text-slate-900" : "text-slate-400"}`}>
+                {step.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function UserSignupsChart({ data }: Readonly<{ data: AdminAnalytics["user_signups"] }>) {
   if (data.length === 0) {
@@ -78,34 +139,30 @@ function UserSignupsChart({ data }: Readonly<{ data: AdminAnalytics["user_signup
       : "";
 
   return (
-    <div className="space-y-3">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
-        <defs>
-          <linearGradient id="signupArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#5B21B6" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#5B21B6" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
-
-        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke="#E2E8F0" strokeWidth="1" />
-        {areaPath && <path d={areaPath} fill="url(#signupArea)" />}
-        {points.length > 1 && (
-          <path d={linePath} fill="none" stroke="#5B21B6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        )}
-
-        {points.map((p) => (
-          <g key={p.date}>
-            <circle cx={p.x} cy={p.y} r="5" fill="#5B21B6" stroke="#FFFFFF" strokeWidth="2" />
-            <text x={p.x} y={p.y - 10} textAnchor="middle" className="fill-slate-800 text-[10px] font-bold">
-              {p.cumulative}
-            </text>
-            <text x={p.x} y={height - 4} textAnchor="middle" className="fill-slate-400 text-[9px]">
-              {p.date.slice(5)}
-            </text>
-          </g>
-        ))}
-      </svg>
-    </div>
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+      <defs>
+        <linearGradient id="signupArea" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#5B21B6" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#5B21B6" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke="#E2E8F0" strokeWidth="1" />
+      {areaPath && <path d={areaPath} fill="url(#signupArea)" />}
+      {points.length > 1 && (
+        <path d={linePath} fill="none" stroke="#5B21B6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+      {points.map((p) => (
+        <g key={p.date}>
+          <circle cx={p.x} cy={p.y} r="5" fill="#5B21B6" stroke="#FFFFFF" strokeWidth="2" />
+          <text x={p.x} y={p.y - 10} textAnchor="middle" className="fill-slate-800 text-[10px] font-bold">
+            {p.cumulative}
+          </text>
+          <text x={p.x} y={height - 4} textAnchor="middle" className="fill-slate-400 text-[9px]">
+            {p.date.slice(5)}
+          </text>
+        </g>
+      ))}
+    </svg>
   );
 }
 
@@ -126,36 +183,9 @@ function UsersByRoleChart({ roles }: Readonly<{ roles: AdminAnalytics["users_by_
       <div className="relative h-36 w-36 shrink-0">
         <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
           <circle cx="70" cy="70" r={radius} fill="none" stroke="#F1F5F9" strokeWidth="18" />
-          <circle
-            cx="70"
-            cy="70"
-            r={radius}
-            fill="none"
-            stroke="#5B21B6"
-            strokeWidth="18"
-            strokeDasharray={`${custDash} ${circumference}`}
-            strokeDashoffset={0}
-          />
-          <circle
-            cx="70"
-            cy="70"
-            r={radius}
-            fill="none"
-            stroke="#4F46E5"
-            strokeWidth="18"
-            strokeDasharray={`${sellDash} ${circumference}`}
-            strokeDashoffset={-custDash}
-          />
-          <circle
-            cx="70"
-            cy="70"
-            r={radius}
-            fill="none"
-            stroke="#0F172A"
-            strokeWidth="18"
-            strokeDasharray={`${adminDash} ${circumference}`}
-            strokeDashoffset={-(custDash + sellDash)}
-          />
+          <circle cx="70" cy="70" r={radius} fill="none" stroke="#5B21B6" strokeWidth="18" strokeDasharray={`${custDash} ${circumference}`} strokeDashoffset={0} />
+          <circle cx="70" cy="70" r={radius} fill="none" stroke="#4F46E5" strokeWidth="18" strokeDasharray={`${sellDash} ${circumference}`} strokeDashoffset={-custDash} />
+          <circle cx="70" cy="70" r={radius} fill="none" stroke="#0F172A" strokeWidth="18" strokeDasharray={`${adminDash} ${circumference}`} strokeDashoffset={-(custDash + sellDash)} />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="text-xl font-extrabold text-slate-900">{customers + sellers + admins}</span>
@@ -205,47 +235,32 @@ export default function AdminDashboardPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [reviews, setReviews] = useState<AdminReview[]>([]);
+  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // User Management filters & pagination
+  // Filters & Pagination
   const [userSearch, setUserSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [userPage, setUserPage] = useState(1);
   const [feedback, setFeedback] = useState("");
 
-  // Product Moderation filters & pagination
   const [prodSearch, setProdSearch] = useState("");
   const [prodCategory, setProdCategory] = useState("all");
   const [prodVisibility, setProdVisibility] = useState("all");
   const [prodPage, setProdPage] = useState(1);
 
-  // Orders filters & pagination
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("all");
   const [orderPage, setOrderPage] = useState(1);
 
-  // Reviews filters & pagination
   const [revSearch, setRevSearch] = useState("");
   const [revStar, setRevStar] = useState("all");
   const [revPage, setRevPage] = useState(1);
 
-  // Broadcast form
-  const [bcTarget, setBcTarget] = useState("all");
-  const [bcUserId, setBcUserId] = useState("");
-  const [bcTitle, setBcTitle] = useState("");
-  const [bcBody, setBcBody] = useState("");
-  const [bcErrors, setBcErrors] = useState<Record<string, string>>({});
-  const [sendingBc, setSendingBc] = useState(false);
+  const [bcSearch, setBcSearch] = useState("");
+  const [bcPage, setBcPage] = useState(1);
 
-  // Action confirmation modals
-  const [deletingUser, setDeletingUser] = useState<User | null>(null);
-  const [togglingUser, setTogglingUser] = useState<User | null>(null);
-  const [togglingProduct, setTogglingProduct] = useState<Product | null>(null);
-  const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
-  const [deletingReview, setDeletingReview] = useState<AdminReview | null>(null);
-  const [pendingOrderUpdate, setPendingOrderUpdate] = useState<{ order: Order; status: string } | null>(null);
-
-  // Create User Modal
+  // Modals: Create User & Broadcast
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [newEmail, setNewEmail] = useState("");
   const [newName, setNewName] = useState("");
@@ -255,14 +270,26 @@ export default function AdminDashboardPage() {
   const [userFormErrors, setUserFormErrors] = useState<Record<string, string>>({});
   const [savingUser, setSavingUser] = useState(false);
 
-  // Edit User Modal
-  const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editRole, setEditRole] = useState<UserRole>("buyer");
-  const [editStore, setEditStore] = useState("");
-  const [editActive, setEditActive] = useState("true");
+  const [showBroadcastModal, setShowBroadcastModal] = useState(false);
+  const [bcTarget, setBcTarget] = useState("all");
+  const [bcUserId, setBcUserId] = useState("");
+  const [bcTitle, setBcTitle] = useState("");
+  const [bcBody, setBcBody] = useState("");
+  const [bcErrors, setBcErrors] = useState<Record<string, string>>({});
+  const [sendingBc, setSendingBc] = useState(false);
 
-  // (replaced by togglingUser confirmation modal)
+  // Detail Modals
+  const [viewingUser, setViewingUser] = useState<User | null>(null);
+  const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
+  const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
+  const [viewingNotification, setViewingNotification] = useState<AdminNotification | null>(null);
+
+  // Confirmation Modals
+  const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [togglingUser, setTogglingUser] = useState<User | null>(null);
+  const [togglingProduct, setTogglingProduct] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+  const [deletingReview, setDeletingReview] = useState<AdminReview | null>(null);
 
   useEffect(() => {
     if (!ready) return;
@@ -277,14 +304,16 @@ export default function AdminDashboardPage() {
       apiFetch<Product[]>("/api/admin/products", {}, token).catch(() => []),
       apiFetch<Order[]>("/api/orders", {}, token).catch(() => []),
       apiFetch<AdminReview[]>("/api/admin/reviews", {}, token).catch(() => []),
+      apiFetch<AdminNotification[]>("/api/admin/notifications", {}, token).catch(() => []),
     ])
-      .then(([ins, ana, u, p, o, r]) => {
+      .then(([ins, ana, u, p, o, r, n]) => {
         setInsights(ins);
         setAnalytics(ana);
         setUsers(u);
         setProducts(p);
         setOrders(o);
         setReviews(r);
+        setNotifications(n);
       })
       .finally(() => setLoading(false));
   }, [ready, user, token]);
@@ -293,9 +322,7 @@ export default function AdminDashboardPage() {
     const q = userSearch.trim().toLowerCase();
     return users.filter((u) => {
       if (roleFilter !== "all" && u.role !== roleFilter) return false;
-      if (q && !u.full_name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) {
-        return false;
-      }
+      if (q && !u.full_name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [users, userSearch, roleFilter]);
@@ -306,9 +333,7 @@ export default function AdminDashboardPage() {
       if (prodCategory !== "all" && p.category !== prodCategory) return false;
       if (prodVisibility === "visible" && !p.is_active) return false;
       if (prodVisibility === "hidden" && p.is_active) return false;
-      if (q && !p.title.toLowerCase().includes(q) && !(p.seller_name || "").toLowerCase().includes(q)) {
-        return false;
-      }
+      if (q && !p.title.toLowerCase().includes(q) && !(p.seller_name || "").toLowerCase().includes(q)) return false;
       return true;
     });
   }, [products, prodSearch, prodCategory, prodVisibility]);
@@ -347,6 +372,18 @@ export default function AdminDashboardPage() {
     });
   }, [reviews, revSearch, revStar]);
 
+  const filteredNotifications = useMemo(() => {
+    const q = bcSearch.trim().toLowerCase();
+    if (!q) return notifications;
+    return notifications.filter(
+      (n) =>
+        n.title.toLowerCase().includes(q) ||
+        n.body.toLowerCase().includes(q) ||
+        n.recipient_name.toLowerCase().includes(q) ||
+        n.recipient_email.toLowerCase().includes(q)
+    );
+  }, [notifications, bcSearch]);
+
   const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
   const pagedUsers = filteredUsers.slice((userPage - 1) * PAGE_SIZE, userPage * PAGE_SIZE);
 
@@ -358,6 +395,9 @@ export default function AdminDashboardPage() {
 
   const totalRevPages = Math.max(1, Math.ceil(filteredReviews.length / PAGE_SIZE));
   const pagedReviews = filteredReviews.slice((revPage - 1) * PAGE_SIZE, revPage * PAGE_SIZE);
+
+  const totalBcPages = Math.max(1, Math.ceil(filteredNotifications.length / PAGE_SIZE));
+  const pagedNotifications = filteredNotifications.slice((bcPage - 1) * PAGE_SIZE, bcPage * PAGE_SIZE);
 
   const toggleUser = async (id: number) => {
     if (!token) return;
@@ -411,40 +451,6 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const openEditUser = (u: User) => {
-    setEditingUser(u);
-    setEditName(u.full_name);
-    setEditRole(u.role);
-    setEditStore(u.store_name || "");
-    setEditActive(u.is_active ? "true" : "false");
-  };
-
-  const handleSaveEditUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!token || !editingUser) return;
-    setSavingUser(true);
-    try {
-      const updated = await apiFetch<User>(
-        `/api/admin/users/${editingUser.id}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            full_name: editName.trim(),
-            role: editRole,
-            store_name: editRole === "seller" ? editStore.trim() : null,
-            is_active: editActive === "true",
-          }),
-        },
-        token
-      );
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      setEditingUser(null);
-      setFeedback(`Updated ${updated.email}.`);
-    } finally {
-      setSavingUser(false);
-    }
-  };
-
   const handleConfirmDeleteUser = async () => {
     if (!token || !deletingUser) return;
     await apiFetch(`/api/admin/users/${deletingUser.id}`, { method: "DELETE" }, token);
@@ -456,7 +462,7 @@ export default function AdminDashboardPage() {
   const toggleProduct = async (id: number) => {
     if (!token) return;
     const updated = await apiFetch<Product>(`/api/admin/products/${id}/toggle`, { method: "PATCH" }, token);
-    setProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
+    setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, is_active: updated.is_active } : p)));
   };
 
   const handleConfirmDeleteProduct = async () => {
@@ -500,22 +506,15 @@ export default function AdminDashboardPage() {
         },
         token
       );
+      const refreshed = await apiFetch<AdminNotification[]>("/api/admin/notifications", {}, token).catch(() => []);
+      setNotifications(refreshed);
       setBcTitle("");
       setBcBody("");
+      setShowBroadcastModal(false);
       setFeedback(`Notification sent to ${res.sent_count} user(s).`);
     } finally {
       setSendingBc(false);
     }
-  };
-
-  const handleOrderStatus = async (orderId: number, status: string) => {
-    if (!token) return;
-    const updated = await apiFetch<Order>(
-      `/api/orders/${orderId}/status`,
-      { method: "PATCH", body: JSON.stringify({ status }) },
-      token
-    );
-    setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
   };
 
   if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading Admin Dashboard...</div>;
@@ -539,7 +538,6 @@ export default function AdminDashboardPage() {
         <div>
           <p className="font-semibold text-slate-900">{u.full_name}</p>
           <p className="text-xs text-slate-500">{u.email}</p>
-          {u.store_name && <p className="text-[11px] font-medium text-[#5B21B6]">Store: {u.store_name}</p>}
         </div>
       ),
     },
@@ -585,21 +583,22 @@ export default function AdminDashboardPage() {
     {
       key: "actions",
       header: "Actions",
-      render: (u) =>
-        u.id === user.id ? (
-          <span className="text-xs text-slate-400">Current Admin</span>
-        ) : (
-          <ActionMenu
-            items={[
-              { label: "Edit User", onClick: () => openEditUser(u) },
-              {
-                label: u.is_active ? "Suspend User" : "Activate User",
-                onClick: () => setTogglingUser(u),
-              },
-              { label: "Delete User", onClick: () => setDeletingUser(u), danger: true },
-            ]}
-          />
-        ),
+      render: (u) => (
+        <ActionMenu
+          items={[
+            { label: "View Details", onClick: () => setViewingUser(u) },
+            ...(u.id !== user.id
+              ? [
+                  {
+                    label: u.is_active ? "Suspend User" : "Activate User",
+                    onClick: () => setTogglingUser(u),
+                  },
+                  { label: "Delete User", onClick: () => setDeletingUser(u), danger: true },
+                ]
+              : []),
+          ]}
+        />
+      ),
     },
   ];
 
@@ -617,6 +616,11 @@ export default function AdminDashboardPage() {
       ),
     },
     { key: "price", header: "Price", render: (p) => <span className="font-bold">${p.price.toFixed(2)}</span> },
+    {
+      key: "orders",
+      header: "Orders",
+      render: (p) => <span className="text-xs font-semibold text-slate-700">{p.orders_count ?? 0} orders</span>,
+    },
     {
       key: "status",
       header: "Visibility",
@@ -636,6 +640,7 @@ export default function AdminDashboardPage() {
       render: (p) => (
         <ActionMenu
           items={[
+            { label: "View Details", onClick: () => setViewingProduct(p) },
             {
               label: p.is_active ? "Hide Listing" : "Make Visible",
               onClick: () => setTogglingProduct(p),
@@ -664,22 +669,21 @@ export default function AdminDashboardPage() {
       key: "status",
       header: "Status",
       render: (o) => (
-        <Dropdown
-          value={o.status}
-          onChange={(val) => {
-            if (val !== o.status) setPendingOrderUpdate({ order: o, status: val });
-          }}
-          options={[
-            { label: "Pending", value: "pending" },
-            { label: "Confirmed", value: "confirmed" },
-            { label: "Shipped", value: "shipped" },
-            { label: "Delivered", value: "delivered" },
-            { label: "Cancelled", value: "cancelled" },
-          ]}
-        />
+        <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-[#5B21B6]">
+          {o.status}
+        </span>
       ),
     },
     { key: "total", header: "Total", render: (o) => <span className="font-bold">${o.total_amount.toFixed(2)}</span> },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (o) => (
+        <ActionMenu
+          items={[{ label: "View Details", onClick: () => setViewingOrder(o) }]}
+        />
+      ),
+    },
   ];
 
   return (
@@ -694,15 +698,8 @@ export default function AdminDashboardPage() {
         { id: "products", label: "Listings Moderation", badge: products.length },
         { id: "orders", label: "All Orders", badge: orders.length },
         { id: "reviews", label: "Reviews Moderation", badge: reviews.length },
-        { id: "broadcast", label: "Broadcast Notifications" },
+        { id: "broadcast", label: "Broadcast Notifications", badge: notifications.length },
       ]}
-      headerAction={
-        activeTab === "users" ? (
-          <Button size="sm" onClick={() => setShowCreateUser(true)}>
-            + Add User
-          </Button>
-        ) : undefined
-      }
     >
       {feedback && (
         <div className="mb-5 flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
@@ -728,20 +725,14 @@ export default function AdminDashboardPage() {
             <>
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <Card>
-                  <CardHeader
-                    title="Total User Subscriptions"
-                    subtitle="Cumulative user signups from database"
-                  />
+                  <CardHeader title="Total User Subscriptions" subtitle="Cumulative user signups from database" />
                   <div className="p-5">
                     <UserSignupsChart data={analytics.user_signups} />
                   </div>
                 </Card>
 
                 <Card>
-                  <CardHeader
-                    title="Users by Role"
-                    subtitle="Customers vs Sellers distribution"
-                  />
+                  <CardHeader title="Users by Role" subtitle="Customers vs Sellers distribution" />
                   <div className="p-5">
                     <UsersByRoleChart roles={analytics.users_by_role} />
                   </div>
@@ -817,7 +808,7 @@ export default function AdminDashboardPage() {
         <Card>
           <CardHeader
             title={`User Management (${filteredUsers.length})`}
-            subtitle="Search, filter, create, edit roles, suspend, or remove accounts"
+            subtitle="Search, filter, create, view details, suspend, or remove accounts"
             action={
               <Button size="sm" onClick={() => setShowCreateUser(true)}>
                 + Add User
@@ -862,7 +853,7 @@ export default function AdminDashboardPage() {
 
       {activeTab === "products" && (
         <Card>
-          <CardHeader title={`Listings Moderation (${filteredProducts.length})`} subtitle="Search, filter, and moderate listings" />
+          <CardHeader title={`Listings Moderation (${filteredProducts.length})`} subtitle="Search, filter, inspect, and moderate listings" />
           <div className="p-4 space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="relative flex-1 max-w-sm">
@@ -918,7 +909,7 @@ export default function AdminDashboardPage() {
 
       {activeTab === "orders" && (
         <Card>
-          <CardHeader title={`Platform Orders (${filteredOrders.length})`} subtitle="Search, filter, and update order statuses" />
+          <CardHeader title={`Platform Orders (${filteredOrders.length})`} subtitle="Monitor platform orders and inspect progress" />
           <div className="p-4 space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="relative flex-1 max-w-sm">
@@ -1017,19 +1008,13 @@ export default function AdminDashboardPage() {
                 {
                   key: "comment",
                   header: "Comment",
-                  render: (r) => (
-                    <span className="text-xs text-slate-600">{r.comment || "Rating only"}</span>
-                  ),
+                  render: (r) => <span className="text-xs text-slate-600">{r.comment || "Rating only"}</span>,
                 },
                 {
                   key: "action",
                   header: "Actions",
                   render: (r) => (
-                    <ActionMenu
-                      items={[
-                        { label: "Delete Review", onClick: () => setDeletingReview(r), danger: true },
-                      ]}
-                    />
+                    <ActionMenu items={[{ label: "Delete Review", onClick: () => setDeletingReview(r), danger: true }]} />
                   ),
                 },
               ]}
@@ -1043,85 +1028,89 @@ export default function AdminDashboardPage() {
       )}
 
       {activeTab === "broadcast" && (
-        <Card className="max-w-2xl">
-          <CardHeader title="Broadcast Notifications" subtitle="Send real in-app notifications saved to the database" />
-          <form noValidate onSubmit={handleSendBroadcast} className="p-6 space-y-4">
-            <Dropdown
-              label="Target Audience"
-              fullWidth
-              value={bcTarget}
-              onChange={setBcTarget}
-              options={[
-                { label: "All Active Users", value: "all" },
-                { label: "All Buyers (Customers)", value: "buyers" },
-                { label: "All Sellers (Vendors)", value: "sellers" },
-                { label: "Specific User", value: "user" },
+        <Card>
+          <CardHeader
+            title={`Dispatched Notifications (${filteredNotifications.length})`}
+            subtitle="History of notifications sent to users"
+            action={
+              <Button size="sm" onClick={() => setShowBroadcastModal(true)}>
+                + Send Notification
+              </Button>
+            }
+          />
+          <div className="p-4 space-y-4">
+            <div className="relative max-w-sm">
+              <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={bcSearch}
+                onChange={(e) => {
+                  setBcSearch(e.target.value);
+                  setBcPage(1);
+                }}
+                placeholder="Search recipient, title, or message..."
+                className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <Table
+              columns={[
+                {
+                  key: "recipient",
+                  header: "Recipient",
+                  render: (n) => (
+                    <div>
+                      <p className="text-xs font-semibold text-slate-900">{n.recipient_name}</p>
+                      <p className="text-[11px] text-slate-500">{n.recipient_email}</p>
+                    </div>
+                  ),
+                },
+                {
+                  key: "title",
+                  header: "Notification",
+                  render: (n) => (
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">{n.title}</p>
+                      <p className="line-clamp-1 text-xs text-slate-500">{n.body}</p>
+                    </div>
+                  ),
+                },
+                {
+                  key: "read",
+                  header: "Status",
+                  render: (n) => (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        n.is_read ? "bg-slate-100 text-slate-600" : "bg-violet-50 text-[#5B21B6]"
+                      }`}
+                    >
+                      {n.is_read ? "Read" : "Unread"}
+                    </span>
+                  ),
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  render: (n) => (
+                    <ActionMenu items={[{ label: "View Details", onClick: () => setViewingNotification(n) }]} />
+                  ),
+                },
               ]}
+              data={pagedNotifications}
+              keyExtractor={(n) => n.id}
+              emptyText="No notifications dispatched yet."
             />
-            {bcTarget === "user" && (
-              <div>
-                <Dropdown
-                  label="Select User"
-                  fullWidth
-                  value={bcUserId}
-                  onChange={setBcUserId}
-                  placeholder="Choose a user..."
-                  options={users.map((u) => ({
-                    label: `${u.full_name} (${u.email})`,
-                    value: String(u.id),
-                  }))}
-                />
-                {bcErrors.userId && <p className="mt-1 text-[11px] font-medium text-rose-600">{bcErrors.userId}</p>}
-              </div>
-            )}
-            <Input
-              label="Notification Title"
-              value={bcTitle}
-              error={bcErrors.title}
-              onChange={(e) => setBcTitle(e.target.value)}
-              placeholder="e.g. Weekend Flash Deals Live!"
-            />
-            <Textarea
-              label="Message"
-              rows={3}
-              value={bcBody}
-              error={bcErrors.body}
-              onChange={(e) => setBcBody(e.target.value)}
-              placeholder="Write your announcement..."
-            />
-            <Button type="submit" disabled={sendingBc}>
-              {sendingBc ? "Sending..." : "Send Notification"}
-            </Button>
-          </form>
+            <Pagination page={bcPage} totalPages={totalBcPages} onPageChange={setBcPage} />
+          </div>
         </Card>
       )}
 
       {/* Create User Modal */}
       <Modal open={showCreateUser} onClose={() => setShowCreateUser(false)} title="Create New User">
         <form noValidate onSubmit={handleCreateUser} className="space-y-4">
-          <Input
-            label="Full Name"
-            value={newName}
-            error={userFormErrors.name}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Sara Tesfaye"
-          />
-          <Input
-            label="Email"
-            type="email"
-            value={newEmail}
-            error={userFormErrors.email}
-            onChange={(e) => setNewEmail(e.target.value)}
-            placeholder="user@shopai.com"
-          />
-          <Input
-            label="Password"
-            type="password"
-            value={newPassword}
-            error={userFormErrors.password}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Minimum 6 characters"
-          />
+          <Input label="Full Name" value={newName} error={userFormErrors.name} onChange={(e) => setNewName(e.target.value)} placeholder="Sara Tesfaye" />
+          <Input label="Email" type="email" value={newEmail} error={userFormErrors.email} onChange={(e) => setNewEmail(e.target.value)} placeholder="user@shopai.com" />
+          <Input label="Password" type="password" value={newPassword} error={userFormErrors.password} onChange={(e) => setNewPassword(e.target.value)} placeholder="Minimum 6 characters" />
           <Dropdown
             label="Role"
             fullWidth
@@ -1134,67 +1123,253 @@ export default function AdminDashboardPage() {
             ]}
           />
           {newRole === "seller" && (
-            <Input
-              label="Store Name"
-              value={newStore}
-              error={userFormErrors.store}
-              onChange={(e) => setNewStore(e.target.value)}
-              placeholder="Sara Tech Store"
-            />
+            <Input label="Store Name" value={newStore} error={userFormErrors.store} onChange={(e) => setNewStore(e.target.value)} placeholder="Sara Tech Store" />
           )}
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setShowCreateUser(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={savingUser}>
-              {savingUser ? "Creating..." : "Create User"}
-            </Button>
+            <Button type="button" variant="outline" onClick={() => setShowCreateUser(false)}>Cancel</Button>
+            <Button type="submit" disabled={savingUser}>{savingUser ? "Creating..." : "Create User"}</Button>
           </div>
         </form>
       </Modal>
 
-      {/* Edit User Modal */}
-      <Modal open={Boolean(editingUser)} onClose={() => setEditingUser(null)} title={`Edit User — ${editingUser?.email || ""}`}>
-        <form noValidate onSubmit={handleSaveEditUser} className="space-y-4">
-          <Input label="Full Name" value={editName} onChange={(e) => setEditName(e.target.value)} />
-          <div className="grid grid-cols-2 gap-3">
-            <Dropdown
-              label="Role"
-              fullWidth
-              value={editRole}
-              onChange={(v) => setEditRole(v as UserRole)}
-              options={[
-                { label: "Buyer", value: "buyer" },
-                { label: "Seller", value: "seller" },
-                { label: "Admin", value: "admin" },
-              ]}
-            />
-            <Dropdown
-              label="Status"
-              fullWidth
-              value={editActive}
-              onChange={setEditActive}
-              options={[
-                { label: "Active", value: "true" },
-                { label: "Suspended", value: "false" },
-              ]}
-            />
-          </div>
-          {editRole === "seller" && (
-            <Input label="Store Name" value={editStore} onChange={(e) => setEditStore(e.target.value)} />
+      {/* Send Broadcast Notification Modal */}
+      <Modal open={showBroadcastModal} onClose={() => setShowBroadcastModal(false)} title="Send Notification">
+        <form noValidate onSubmit={handleSendBroadcast} className="space-y-4">
+          <Dropdown
+            label="Target Audience"
+            fullWidth
+            value={bcTarget}
+            onChange={setBcTarget}
+            options={[
+              { label: "All Active Users", value: "all" },
+              { label: "All Buyers (Customers)", value: "buyers" },
+              { label: "All Sellers (Vendors)", value: "sellers" },
+              { label: "Specific User", value: "user" },
+            ]}
+          />
+          {bcTarget === "user" && (
+            <div>
+              <Dropdown
+                label="Select User"
+                fullWidth
+                value={bcUserId}
+                onChange={setBcUserId}
+                placeholder="Choose a user..."
+                options={users.map((u) => ({ label: `${u.full_name} (${u.email})`, value: String(u.id) }))}
+              />
+              {bcErrors.userId && <p className="mt-1 text-[11px] font-medium text-rose-600">{bcErrors.userId}</p>}
+            </div>
           )}
+          <Input label="Notification Title" value={bcTitle} error={bcErrors.title} onChange={(e) => setBcTitle(e.target.value)} placeholder="e.g. Weekend Flash Deals Live!" />
+          <Textarea label="Message" rows={3} value={bcBody} error={bcErrors.body} onChange={(e) => setBcBody(e.target.value)} placeholder="Write your announcement..." />
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setEditingUser(null)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={savingUser}>
-              {savingUser ? "Saving..." : "Save Changes"}
-            </Button>
+            <Button type="button" variant="outline" onClick={() => setShowBroadcastModal(false)}>Cancel</Button>
+            <Button type="submit" disabled={sendingBc}>{sendingBc ? "Sending..." : "Send Notification"}</Button>
           </div>
         </form>
       </Modal>
 
-      {/* Delete Confirmation Modal */}
+      {/* User Details Modal */}
+      <Modal open={Boolean(viewingUser)} onClose={() => setViewingUser(null)} title="User Details" maxWidth="max-w-md">
+        {viewingUser && (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-xs">
+              <div>
+                <p className="text-slate-500">Full Name</p>
+                <p className="font-bold text-slate-900">{viewingUser.full_name}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Role</p>
+                <p className="font-bold capitalize text-[#5B21B6]">{viewingUser.role}</p>
+              </div>
+              <div className="col-span-2">
+                <p className="text-slate-500">Email</p>
+                <p className="font-semibold text-slate-900">{viewingUser.email}</p>
+              </div>
+              {viewingUser.store_name && (
+                <div className="col-span-2">
+                  <p className="text-slate-500">Store Name</p>
+                  <p className="font-semibold text-slate-900">{viewingUser.store_name}</p>
+                </div>
+              )}
+              <div>
+                <p className="text-slate-500">Status</p>
+                <p className={`font-bold ${viewingUser.is_active ? "text-emerald-700" : "text-rose-700"}`}>
+                  {viewingUser.is_active ? "Active" : "Suspended"}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">DB Activity</p>
+                <p className="font-bold text-slate-900">
+                  {viewingUser.role === "seller"
+                    ? `${viewingUser.products_count ?? 0} listings`
+                    : `${viewingUser.orders_count ?? 0} orders`}
+                </p>
+              </div>
+              <div className="col-span-2">
+                <p className="text-slate-500">Joined</p>
+                <p className="font-medium text-slate-700">{new Date(viewingUser.created_at).toLocaleString()}</p>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" variant="outline" onClick={() => setViewingUser(null)}>Close</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Listing Details Modal */}
+      <Modal open={Boolean(viewingProduct)} onClose={() => setViewingProduct(null)} title={viewingProduct?.title || "Listing Details"}>
+        {viewingProduct && (
+          <div className="space-y-4 text-sm">
+            {viewingProduct.image_url && (
+              <img src={viewingProduct.image_url} alt={viewingProduct.title} className="h-48 w-full rounded-2xl object-cover" />
+            )}
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-3">
+              <div>
+                <p className="text-slate-500">Seller</p>
+                <p className="font-bold text-slate-900">{viewingProduct.seller_name || `Seller #${viewingProduct.seller_id}`}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Category</p>
+                <p className="font-bold text-slate-900">{viewingProduct.category}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Condition</p>
+                <p className="font-bold capitalize text-slate-900">{viewingProduct.condition.replace("_", " ")}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Price</p>
+                <p className="font-bold text-[#5B21B6]">${viewingProduct.price.toFixed(2)}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Stock</p>
+                <p className="font-bold text-slate-900">{viewingProduct.stock} left</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Rating</p>
+                <p className="font-bold text-amber-600">
+                  {viewingProduct.avg_rating ? `${viewingProduct.avg_rating} ★ (${viewingProduct.review_count})` : "No reviews"}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 rounded-xl border border-violet-200 bg-violet-50/60 p-3.5 text-center text-xs">
+              <div>
+                <p className="text-slate-500">Customers Ordered</p>
+                <p className="text-base font-extrabold text-[#5B21B6]">{viewingProduct.orders_count ?? 0}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Units Sold</p>
+                <p className="text-base font-extrabold text-slate-900">{viewingProduct.units_sold ?? 0}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Total Revenue</p>
+                <p className="text-base font-extrabold text-emerald-700">${(viewingProduct.revenue ?? 0).toFixed(2)}</p>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Description</p>
+              <p className="mt-1 text-slate-700">{viewingProduct.description}</p>
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="button" variant="outline" onClick={() => setViewingProduct(null)}>Close</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Order Details + Progress Modal (Read-only for Admin) */}
+      <Modal open={Boolean(viewingOrder)} onClose={() => setViewingOrder(null)} title={`Order #${viewingOrder?.id || ""} Details`}>
+        {viewingOrder && (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
+              <div>
+                <p className="text-slate-500">Buyer</p>
+                <p className="font-bold text-slate-900">{viewingOrder.buyer_name || `User #${viewingOrder.buyer_id}`}</p>
+                {viewingOrder.buyer_email && <p className="text-slate-500">{viewingOrder.buyer_email}</p>}
+              </div>
+              <div>
+                <p className="text-slate-500">Payment</p>
+                <p className="font-bold capitalize text-emerald-700">{viewingOrder.payment_status}</p>
+              </div>
+              <div className="col-span-2">
+                <p className="text-slate-500">Shipping Address</p>
+                <p className="font-semibold text-slate-900">{viewingOrder.shipping_address}</p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 p-3">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Order Progress</p>
+              <OrderProgressMini status={viewingOrder.status} />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Items</p>
+              {viewingOrder.items.map((item) => (
+                <div key={item.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {item.image_url && (
+                      <img src={item.image_url} alt={item.product_title} className="h-10 w-10 rounded-lg object-cover" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-slate-900">{item.product_title}</p>
+                      <p className="text-xs text-slate-500">
+                        {item.quantity} × ${item.unit_price.toFixed(2)}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-bold text-slate-900">${(item.quantity * item.unit_price).toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+              <span className="font-semibold text-slate-600">Total</span>
+              <span className="text-lg font-extrabold text-slate-900">${viewingOrder.total_amount.toFixed(2)}</span>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Notification Details Modal */}
+      <Modal open={Boolean(viewingNotification)} onClose={() => setViewingNotification(null)} title="Notification Details" maxWidth="max-w-md">
+        {viewingNotification && (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
+              <div className="col-span-2">
+                <p className="text-slate-500">Recipient</p>
+                <p className="font-bold text-slate-900">
+                  {viewingNotification.recipient_name} ({viewingNotification.recipient_email})
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Status</p>
+                <p className="font-bold text-[#5B21B6]">{viewingNotification.is_read ? "Read" : "Unread"}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Dispatched</p>
+                <p className="font-medium text-slate-700">{new Date(viewingNotification.created_at).toLocaleString()}</p>
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Title</p>
+              <p className="mt-1 font-bold text-slate-900">{viewingNotification.title}</p>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Message</p>
+              <p className="mt-1 text-slate-700">{viewingNotification.body}</p>
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" variant="outline" onClick={() => setViewingNotification(null)}>Close</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Confirmation Modals */}
       <Modal open={Boolean(deletingUser)} onClose={() => setDeletingUser(null)} title="Delete User" maxWidth="max-w-md">
         <div className="space-y-4">
           <p className="text-sm text-slate-600">
@@ -1202,12 +1377,8 @@ export default function AdminDashboardPage() {
             <span className="font-bold text-slate-900">{deletingUser?.full_name}</span> ({deletingUser?.email})?
           </p>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setDeletingUser(null)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="danger" onClick={handleConfirmDeleteUser}>
-              Delete User
-            </Button>
+            <Button type="button" variant="outline" onClick={() => setDeletingUser(null)}>Cancel</Button>
+            <Button type="button" variant="danger" onClick={handleConfirmDeleteUser}>Delete User</Button>
           </div>
         </div>
       </Modal>
@@ -1218,12 +1389,8 @@ export default function AdminDashboardPage() {
             Permanently delete <span className="font-bold text-slate-900">{deletingProduct?.title}</span>?
           </p>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setDeletingProduct(null)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="danger" onClick={handleConfirmDeleteProduct}>
-              Delete Listing
-            </Button>
+            <Button type="button" variant="outline" onClick={() => setDeletingProduct(null)}>Cancel</Button>
+            <Button type="button" variant="danger" onClick={handleConfirmDeleteProduct}>Delete Listing</Button>
           </div>
         </div>
       </Modal>
@@ -1235,12 +1402,8 @@ export default function AdminDashboardPage() {
             <span className="font-semibold">{deletingReview?.product_title}</span>?
           </p>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setDeletingReview(null)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="danger" onClick={handleConfirmDeleteReview}>
-              Delete Review
-            </Button>
+            <Button type="button" variant="outline" onClick={() => setDeletingReview(null)}>Cancel</Button>
+            <Button type="button" variant="danger" onClick={handleConfirmDeleteReview}>Delete Review</Button>
           </div>
         </div>
       </Modal>
@@ -1257,9 +1420,7 @@ export default function AdminDashboardPage() {
             <span className="font-bold text-slate-900">{togglingUser?.full_name}</span>?
           </p>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setTogglingUser(null)}>
-              Cancel
-            </Button>
+            <Button type="button" variant="outline" onClick={() => setTogglingUser(null)}>Cancel</Button>
             <Button
               type="button"
               variant={togglingUser?.is_active ? "danger" : "primary"}
@@ -1289,9 +1450,7 @@ export default function AdminDashboardPage() {
             <span className="font-bold text-slate-900">{togglingProduct?.title}</span> on the marketplace?
           </p>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setTogglingProduct(null)}>
-              Cancel
-            </Button>
+            <Button type="button" variant="outline" onClick={() => setTogglingProduct(null)}>Cancel</Button>
             <Button
               type="button"
               onClick={async () => {
@@ -1303,37 +1462,6 @@ export default function AdminDashboardPage() {
               }}
             >
               Confirm
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={Boolean(pendingOrderUpdate)}
-        onClose={() => setPendingOrderUpdate(null)}
-        title="Update Order Status"
-        maxWidth="max-w-md"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600">
-            Change Order <span className="font-bold text-slate-900">#{pendingOrderUpdate?.order.id}</span> status to{" "}
-            <span className="font-bold uppercase text-[#5B21B6]">{pendingOrderUpdate?.status}</span>?
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setPendingOrderUpdate(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={async () => {
-                if (pendingOrderUpdate) {
-                  await handleOrderStatus(pendingOrderUpdate.order.id, pendingOrderUpdate.status);
-                  setFeedback(`Order #${pendingOrderUpdate.order.id} updated to ${pendingOrderUpdate.status}.`);
-                  setPendingOrderUpdate(null);
-                }
-              }}
-            >
-              Confirm Update
             </Button>
           </div>
         </div>

@@ -31,6 +31,9 @@ export interface Product {
   avg_rating?: number | null;
   review_count: number;
   seller_name?: string | null;
+  orders_count?: number;
+  units_sold?: number;
+  revenue?: number;
 }
 
 export interface Recommendation {
