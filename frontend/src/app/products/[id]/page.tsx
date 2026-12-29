@@ -201,25 +201,34 @@ function ProductDetailContent() {
             </Button>
           </div>
 
-          {/* Ask Seller */}
-          <form noValidate onSubmit={handleAskSeller} className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
-            <p className="text-xs font-semibold text-slate-700">Message Seller</p>
-            <div className="flex items-start gap-2">
-              <Input
-                type="text"
-                value={chatText}
-                error={chatError}
-                onChange={(e) => setChatText(e.target.value)}
-                placeholder="Ask about warranty, delivery, or specs..."
-              />
-              <Button type="submit" size="sm">
-                Send
+          {/* Ask Seller (authenticated only) */}
+          {user ? (
+            <form noValidate onSubmit={handleAskSeller} className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 space-y-2">
+              <p className="text-xs font-semibold text-slate-700">Message Seller</p>
+              <div className="flex items-start gap-2">
+                <Input
+                  type="text"
+                  value={chatText}
+                  error={chatError}
+                  onChange={(e) => setChatText(e.target.value)}
+                  placeholder="Ask about warranty, delivery, or specs..."
+                />
+                <Button type="submit" size="sm">
+                  Send
+                </Button>
+              </div>
+              {chatSent && (
+                <p className="text-xs font-medium text-emerald-600">Message sent to seller!</p>
+              )}
+            </form>
+          ) : (
+            <div className="mt-4 flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 text-xs">
+              <span className="text-slate-600">Want to ask the seller a question?</span>
+              <Button type="button" size="sm" variant="outline" onClick={() => router.push("/login")}>
+                Sign In
               </Button>
             </div>
-            {chatSent && (
-              <p className="text-xs font-medium text-emerald-600">Message sent to seller!</p>
-            )}
-          </form>
+          )}
         </div>
       </div>
 
@@ -244,23 +253,33 @@ function ProductDetailContent() {
           )}
         </div>
 
-        <form noValidate onSubmit={handleReviewSubmit} className="h-fit rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-          <h3 className="text-base font-bold text-slate-900">Write a Review</h3>
-          <div>
-            <span className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Your Rating ({rating} / 5)
-            </span>
-            <StarRating value={rating} onChange={setRating} size="lg" />
+        {user ? (
+          <form noValidate onSubmit={handleReviewSubmit} className="h-fit rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Write a Review</h3>
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Your Rating ({rating} / 5)
+              </span>
+              <StarRating value={rating} onChange={setRating} size="lg" />
+            </div>
+            <Textarea
+              label="Comment (optional)"
+              rows={3}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="Share your experience (optional)..."
+            />
+            <Button type="submit">Submit Review</Button>
+          </form>
+        ) : (
+          <div className="h-fit rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-3">
+            <h3 className="text-base font-bold text-slate-900">Have this product?</h3>
+            <p className="text-xs text-slate-500">Sign in to rate and review this item.</p>
+            <Button type="button" size="sm" onClick={() => router.push("/login")}>
+              Sign In to Review
+            </Button>
           </div>
-          <Textarea
-            label="Comment (optional)"
-            rows={3}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            placeholder={user ? "Share your experience (optional)..." : "Sign in to leave a review"}
-          />
-          <Button type="submit">Submit Review</Button>
-        </form>
+        )}
       </section>
 
       {/* Similar Products */}

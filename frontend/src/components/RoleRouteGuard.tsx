@@ -58,6 +58,9 @@ function RoleRouteGuardContent({ children }: Readonly<{ children: React.ReactNod
   }, [ready, user, pathname, router]);
 
   if (!ready) {
+    if (isPathAllowed(pathname, GUEST_ALLOWED_PREFIXES)) {
+      return <>{children}</>;
+    }
     return <div className="w-full p-8 text-center text-sm text-slate-500">Loading...</div>;
   }
 
