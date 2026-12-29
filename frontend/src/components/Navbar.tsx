@@ -1,19 +1,61 @@
 "use client";
 
 import React, { Suspense, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { apiFetch, User } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
-import { BellIcon, Button, CartIcon, SearchIcon } from "@/components/ui";
+import { BellIcon, Button, CartIcon, ChevronDownIcon, Input, Modal, SearchIcon } from "@/components/ui";
+
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return (parts[0]?.slice(0, 2) || "U").toUpperCase();
+}
 
 function NavbarContent() {
   const pathname = usePathname();
   const isPortal = pathname?.startsWith("/admin") || pathname?.startsWith("/seller");
-  const { user, cart, notifications, logout, markNotificationRead, markAllNotificationsRead } = useApp();
+  const {
+    user,
+    token,
+    cart,
+    notifications,
+    logout,
+    updateUser,
+    refreshNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+  } = useApp();
+
   const [query, setQuery] = useState("");
   const [showNotifs, setShowNotifs] = useState(false);
   const notifsRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+
+  // Avatar menu state (Portal)
+  const [showAvatarMenu, setShowAvatarMenu] = useState(false);
+  const [menuCoords, setMenuCoords] = useState({ top: 0, left: 0 });
+  const avatarBtnRef = useRef<HTMLButtonElement>(null);
+  const avatarMenuRef = useRef<HTMLDivElement>(null);
+
+  // Edit Profile Modal state
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [storeName, setStoreName] = useState("");
+  const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
+  const [profileMsg, setProfileMsg] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Change Password Modal state
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwErrors, setPwErrors] = useState<Record<string, string>>({});
+  const [pwMsg, setPwMsg] = useState("");
+  const [savingPw, setSavingPw] = useState(false);
 
   useEffect(() => {
     if (!showNotifs) return;
@@ -26,6 +68,38 @@ function NavbarContent() {
     return () => document.removeEventListener("pointerdown", onPointerOutside);
   }, [showNotifs]);
 
+  useEffect(() => {
+    if (!showAvatarMenu) return;
+    if (avatarBtnRef.current) {
+      const rect = avatarBtnRef.current.getBoundingClientRect();
+      const menuWidth = 224;
+      setMenuCoords({
+        top: rect.bottom + 8,
+        left: Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)),
+      });
+    }
+    const onPointerOutside = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (
+        avatarBtnRef.current &&
+        !avatarBtnRef.current.contains(target) &&
+        avatarMenuRef.current &&
+        !avatarMenuRef.current.contains(target)
+      ) {
+        setShowAvatarMenu(false);
+      }
+    };
+    const onScrollOrResize = () => setShowAvatarMenu(false);
+    document.addEventListener("pointerdown", onPointerOutside);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerOutside);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onScrollOrResize);
+    };
+  }, [showAvatarMenu]);
+
   const totalItems = cart.reduce((acc, c) => acc + c.quantity, 0);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
@@ -33,6 +107,95 @@ function NavbarContent() {
     e.preventDefault();
     const trimmed = query.trim();
     router.push(trimmed ? `/marketplace?q=${encodeURIComponent(trimmed)}` : "/marketplace");
+  };
+
+  const openProfileModal = () => {
+    if (!user) return;
+    setFullName(user.full_name);
+    setStoreName(user.store_name || "");
+    setProfileErrors({});
+    setProfileMsg("");
+    setShowAvatarMenu(false);
+    setShowProfileModal(true);
+  };
+
+  const openPasswordModal = () => {
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPwErrors({});
+    setPwMsg("");
+    setShowAvatarMenu(false);
+    setShowPasswordModal(true);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !token) return;
+    setProfileMsg("");
+    const errs: Record<string, string> = {};
+    if (fullName.trim().length < 2) errs.fullName = "Full name must be at least 2 characters.";
+    if (user.role === "seller" && storeName.trim().length < 2) {
+      errs.storeName = "Store name must be at least 2 characters.";
+    }
+    setProfileErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setSavingProfile(true);
+    try {
+      const updated = await apiFetch<User>(
+        "/api/auth/profile",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            full_name: fullName.trim(),
+            store_name: user.role === "seller" ? storeName.trim() : null,
+          }),
+        },
+        token
+      );
+      updateUser(updated);
+      setProfileMsg("Profile updated!");
+      setTimeout(() => setShowProfileModal(false), 700);
+    } catch (err) {
+      setProfileErrors({ fullName: err instanceof Error ? err.message : "Failed to update profile" });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setPwMsg("");
+    const errs: Record<string, string> = {};
+    if (!currentPassword) errs.currentPassword = "Enter your current password.";
+    if (newPassword.length < 6) errs.newPassword = "New password must be at least 6 characters.";
+    if (newPassword !== confirmPassword) errs.confirmPassword = "Passwords do not match.";
+    setPwErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setSavingPw(true);
+    try {
+      await apiFetch(
+        "/api/auth/change-password",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            current_password: currentPassword,
+            new_password: newPassword,
+          }),
+        },
+        token
+      );
+      setPwMsg("Password changed!");
+      refreshNotifications();
+      setTimeout(() => setShowPasswordModal(false), 700);
+    } catch (err) {
+      setPwErrors({ currentPassword: err instanceof Error ? err.message : "Could not change password" });
+    } finally {
+      setSavingPw(false);
+    }
   };
 
   return (
@@ -58,16 +221,6 @@ function NavbarContent() {
                 <Link href="/reviews" className="hover:text-[#5B21B6] transition">My Reviews</Link>
               )}
               <Link href="/messages" className="hover:text-[#5B21B6] transition">Messages</Link>
-              {user?.role === "seller" && (
-                <Link href="/seller" className="font-semibold text-[#5B21B6] hover:text-[#4C1D95]">
-                  Seller Hub
-                </Link>
-              )}
-              {user?.role === "admin" && (
-                <Link href="/admin" className="font-semibold text-[#5B21B6] hover:text-[#4C1D95]">
-                  Admin
-                </Link>
-              )}
             </div>
           )}
         </div>
@@ -174,23 +327,18 @@ function NavbarContent() {
           )}
 
           {user ? (
-            <div className="flex items-center gap-2">
-              {user.role === "buyer" ? (
-                <Link
-                  href="/profile"
-                  className="hidden rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-[#5B21B6] hover:bg-violet-100 transition sm:inline"
-                >
-                  {user.full_name}
-                </Link>
-              ) : (
-                <span className="hidden rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-[#5B21B6] sm:inline">
-                  {user.full_name}
-                </span>
-              )}
-              <Button variant="outline" size="sm" onClick={logout}>
-                Logout
-              </Button>
-            </div>
+            <button
+              ref={avatarBtnRef}
+              type="button"
+              onClick={() => setShowAvatarMenu((s) => !s)}
+              aria-label="User menu"
+              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white p-1 pr-2.5 hover:border-[#5B21B6]/40 hover:bg-slate-50 transition"
+            >
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#5B21B6] to-[#4F46E5] text-xs font-bold text-white">
+                {getInitials(user.full_name)}
+              </span>
+              <ChevronDownIcon className={`h-3.5 w-3.5 text-slate-500 transition ${showAvatarMenu ? "rotate-180" : ""}`} />
+            </button>
           ) : (
             <Link href="/login">
               <Button size="sm">Sign In</Button>
@@ -220,6 +368,122 @@ function NavbarContent() {
           </div>
         </form>
       )}
+
+      {/* Avatar Dropdown Portal */}
+      {user &&
+        showAvatarMenu &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={avatarMenuRef}
+            style={{ position: "fixed", top: menuCoords.top, left: menuCoords.left, width: 224, zIndex: 9999 }}
+            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="border-b border-slate-100 px-4 py-3">
+              <p className="truncate text-xs font-bold text-slate-900">{user.full_name}</p>
+              <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+              <span className="mt-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#5B21B6]">
+                {user.role}
+              </span>
+            </div>
+
+            <div className="py-1">
+              <button
+                type="button"
+                onClick={openProfileModal}
+                className="block w-full px-4 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-violet-50 hover:text-[#5B21B6] transition"
+              >
+                Edit Profile
+              </button>
+              <button
+                type="button"
+                onClick={openPasswordModal}
+                className="block w-full px-4 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-violet-50 hover:text-[#5B21B6] transition"
+              >
+                Change Password
+              </button>
+              <div className="my-1 border-t border-slate-100" />
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAvatarMenu(false);
+                  logout();
+                }}
+                className="block w-full px-4 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 transition"
+              >
+                Logout
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Edit Profile Modal */}
+      <Modal open={showProfileModal} onClose={() => setShowProfileModal(false)} title="Edit Profile" maxWidth="max-w-md">
+        <form noValidate onSubmit={handleSaveProfile} className="space-y-4">
+          <Input label="Email Address" value={user?.email || ""} disabled className="bg-slate-50 text-slate-500" />
+          <Input
+            label="Full Name"
+            value={fullName}
+            error={profileErrors.fullName}
+            onChange={(e) => setFullName(e.target.value)}
+          />
+          {user?.role === "seller" && (
+            <Input
+              label="Store Name"
+              value={storeName}
+              error={profileErrors.storeName}
+              onChange={(e) => setStoreName(e.target.value)}
+            />
+          )}
+          {profileMsg && <p className="text-xs font-semibold text-emerald-700">{profileMsg}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setShowProfileModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={savingProfile}>
+              {savingProfile ? "Saving..." : "Save Profile"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Change Password Modal */}
+      <Modal open={showPasswordModal} onClose={() => setShowPasswordModal(false)} title="Change Password" maxWidth="max-w-md">
+        <form noValidate onSubmit={handleChangePassword} className="space-y-4">
+          <Input
+            label="Current Password"
+            type="password"
+            value={currentPassword}
+            error={pwErrors.currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+          <Input
+            label="New Password"
+            type="password"
+            value={newPassword}
+            error={pwErrors.newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Minimum 6 characters"
+          />
+          <Input
+            label="Confirm New Password"
+            type="password"
+            value={confirmPassword}
+            error={pwErrors.confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
+          {pwMsg && <p className="text-xs font-semibold text-emerald-700">{pwMsg}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setShowPasswordModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={savingPw}>
+              {savingPw ? "Updating..." : "Update Password"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </header>
   );
 }

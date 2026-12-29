@@ -723,7 +723,7 @@ export default function SellerDashboardPage() {
             placeholder="e.g. Wireless Smart Watch Pro"
           />
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Dropdown
               label="Category"
               fullWidth
@@ -764,7 +764,7 @@ export default function SellerDashboardPage() {
             onChange={(e) => setDescription(e.target.value)}
           />
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input
               label="Price ($)"
               type="number"
@@ -849,7 +849,7 @@ export default function SellerDashboardPage() {
             onChange={(e) => setEditTitle(e.target.value)}
           />
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Dropdown
               label="Category"
               fullWidth
@@ -890,7 +890,7 @@ export default function SellerDashboardPage() {
             onChange={(e) => setEditDescription(e.target.value)}
           />
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input
               label="Price ($)"
               type="number"
