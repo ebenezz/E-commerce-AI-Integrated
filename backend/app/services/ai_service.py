@@ -1,6 +1,7 @@
 import logging
 
 from google import genai
+from google.genai import types
 
 from app.core.config import get_settings
 
@@ -13,7 +14,10 @@ def _call_gemini(prompt: str) -> tuple[str, str] | None:
     settings = get_settings()
     if not settings.GEMINI_API_KEY:
         return None
-    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    client = genai.Client(
+        api_key=settings.GEMINI_API_KEY,
+        http_options=types.HttpOptions(timeout=8000),
+    )
     for model_name in GEMINI_MODELS:
         try:
             response = client.models.generate_content(

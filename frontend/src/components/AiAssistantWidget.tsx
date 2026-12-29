@@ -50,12 +50,15 @@ function AiAssistantWidgetContent() {
     setTurns((prev) => [...prev, { id: `${Date.now()}-u`, role: "user", text: msg }]);
     setInput("");
     setLoading(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
     try {
       const res = await apiFetch<{ reply: string; recommended_product_ids: number[] }>(
         "/api/ai/chat",
         {
           method: "POST",
           body: JSON.stringify({ message: msg }),
+          signal: controller.signal,
         },
         token
       );
@@ -69,6 +72,7 @@ function AiAssistantWidgetContent() {
         { id: `${Date.now()}-e`, role: "assistant", text: "Sorry, I couldn't reach the AI service right now." },
       ]);
     } finally {
+      window.clearTimeout(timer);
       setLoading(false);
     }
   };
