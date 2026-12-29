@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
+import { Button, Card, ChevronLeftIcon } from "@/components/ui";
 
 interface Thread {
   other_user_id: number;
@@ -22,13 +23,22 @@ interface ChatMessage {
   created_at: string;
 }
 
+function formatTime(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export default function MessagesPage() {
   const { user, token, ready } = useApp();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [activeUserId, setActiveUserId] = useState<number | null>(null);
+  const [mobileShowChat, setMobileShowChat] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!ready) return;
@@ -49,94 +59,180 @@ export default function MessagesPage() {
     apiFetch<ChatMessage[]>(`/api/messages/${activeUserId}`, {}, token).then(setMessages);
   }, [token, activeUserId]);
 
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  const activeThread = threads.find((t) => t.other_user_id === activeUserId);
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !activeUserId || !draft.trim()) return;
-    const sent = await apiFetch<ChatMessage>(
-      "/api/messages",
-      {
-        method: "POST",
-        body: JSON.stringify({ receiver_id: activeUserId, content: draft.trim() }),
-      },
-      token
-    );
-    setMessages((prev) => [...prev, sent]);
-    setDraft("");
+    if (!token || !activeUserId || !draft.trim() || sending) return;
+    setSending(true);
+    try {
+      const sent = await apiFetch<ChatMessage>(
+        "/api/messages",
+        {
+          method: "POST",
+          body: JSON.stringify({ receiver_id: activeUserId, content: draft.trim() }),
+        },
+        token
+      );
+      setMessages((prev) => [...prev, sent]);
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.other_user_id === activeUserId
+            ? { ...t, last_message: sent.content, last_at: sent.created_at }
+            : t
+        )
+      );
+      setDraft("");
+    } finally {
+      setSending(false);
+    }
   };
 
-  if (!ready || loading) return <div className="mx-auto max-w-5xl p-8 text-slate-500">Loading messages...</div>;
+  if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading messages...</div>;
 
   if (!user || !token) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
         <h1 className="text-2xl font-bold text-slate-900">Sign in to view your messages</h1>
-        <Link href="/login" className="mt-4 inline-block rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white">
-          Sign In
+        <p className="mt-2 text-sm text-slate-500">Chat directly with buyers and sellers.</p>
+        <Link href="/login" className="mt-4 inline-block">
+          <Button>Sign In</Button>
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="w-full px-4 py-8 sm:px-8 lg:px-12">
-      <h1 className="mb-6 text-2xl font-bold text-slate-900">Buyer–Seller Messages</h1>
+    <div className="w-full px-4 py-6 sm:px-8 lg:px-12">
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900">Messages</h1>
+          <p className="text-xs text-slate-500">Direct buyer &amp; seller conversations</p>
+        </div>
+        <Link href="/marketplace">
+          <Button variant="outline" size="sm">Browse Marketplace</Button>
+        </Link>
+      </div>
 
       {threads.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">
+        <Card className="p-10 text-center text-sm text-slate-500">
           No conversations yet. Visit any product page to message a seller!
-        </div>
+        </Card>
       ) : (
-        <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white md:grid-cols-3 min-h-[480px]">
-          <div className="border-r border-slate-200 bg-slate-50 p-3 space-y-2">
-            {threads.map((t) => (
-              <button
-                key={t.other_user_id}
-                type="button"
-                onClick={() => setActiveUserId(t.other_user_id)}
-                className={`w-full rounded-xl p-3 text-left transition ${
-                  activeUserId === t.other_user_id ? "bg-indigo-600 text-white" : "bg-white hover:bg-slate-100"
-                }`}
-              >
-                <p className="text-sm font-semibold">{t.other_user_name}</p>
-                <p className={`truncate text-xs ${activeUserId === t.other_user_id ? "text-indigo-100" : "text-slate-500"}`}>
-                  {t.last_message}
-                </p>
-              </button>
-            ))}
+        <div className="grid h-[calc(100vh-220px)] min-h-[460px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-3">
+          {/* Threads List (hidden on mobile when chat is open) */}
+          <div
+            className={`flex flex-col border-r border-slate-200 bg-slate-50/70 ${
+              mobileShowChat ? "hidden md:flex" : "flex"
+            }`}
+          >
+            <div className="border-b border-slate-200 px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+              Conversations ({threads.length})
+            </div>
+            <div className="flex-1 space-y-1.5 overflow-y-auto p-3">
+              {threads.map((t) => {
+                const active = activeUserId === t.other_user_id;
+                const initial = t.other_user_name.charAt(0).toUpperCase();
+                return (
+                  <button
+                    key={t.other_user_id}
+                    type="button"
+                    onClick={() => {
+                      setActiveUserId(t.other_user_id);
+                      setMobileShowChat(true);
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl p-3 text-left transition ${
+                      active ? "bg-[#5B21B6] text-white shadow-sm" : "bg-white hover:bg-slate-100"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                        active ? "bg-white/20 text-white" : "bg-violet-100 text-[#5B21B6]"
+                      }`}
+                    >
+                      {initial}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="truncate text-sm font-bold">{t.other_user_name}</p>
+                        <span className={`shrink-0 text-[10px] ${active ? "text-violet-200" : "text-slate-400"}`}>
+                          {formatTime(t.last_at)}
+                        </span>
+                      </div>
+                      <p className={`truncate text-xs ${active ? "text-violet-100" : "text-slate-500"}`}>
+                        {t.last_message}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex flex-col md:col-span-2">
-            <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          {/* Active Conversation */}
+          <div
+            className={`flex flex-col md:col-span-2 ${
+              mobileShowChat ? "flex" : "hidden md:flex"
+            }`}
+          >
+            {activeThread && (
+              <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setMobileShowChat(false)}
+                  className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 md:hidden"
+                  aria-label="Back to conversations"
+                >
+                  <ChevronLeftIcon className="h-4 w-4" />
+                </button>
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-[#5B21B6]">
+                  {activeThread.other_user_name.charAt(0).toUpperCase()}
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-slate-900">{activeThread.other_user_name}</p>
+                  <p className="text-[11px] capitalize text-slate-500">{activeThread.other_user_role}</p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/40 p-4">
               {messages.map((m) => {
                 const mine = m.sender_id === user.id;
                 return (
-                  <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                  <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
                     <div
-                      className={`max-w-[75%] rounded-2xl px-4 py-2 text-sm ${
-                        mine ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-900"
+                      className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-sm shadow-xs ${
+                        mine
+                          ? "rounded-br-sm bg-[#5B21B6] text-white"
+                          : "rounded-bl-sm border border-slate-200 bg-white text-slate-900"
                       }`}
                     >
                       {m.content}
                     </div>
+                    <span className="mt-1 px-1 text-[10px] text-slate-400">
+                      {formatTime(m.created_at)}
+                    </span>
                   </div>
                 );
               })}
+              <div ref={bottomRef} />
             </div>
 
-            <form onSubmit={handleSend} className="flex gap-2 border-t border-slate-200 p-3">
+            <form noValidate onSubmit={handleSend} className="flex items-center gap-2 border-t border-slate-200 bg-white p-3">
               <input
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Write a message..."
-                className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                className="flex-1 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm focus:border-[#5B21B6] focus:bg-white focus:outline-none"
               />
-              <button
-                type="submit"
-                className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-              >
-                Send
-              </button>
+              <Button type="submit" size="sm" disabled={!draft.trim() || sending}>
+                {sending ? "Sending..." : "Send"}
+              </Button>
             </form>
           </div>
         </div>
