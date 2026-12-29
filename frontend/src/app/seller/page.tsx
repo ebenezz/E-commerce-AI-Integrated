@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { apiFetch, Order, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
@@ -12,6 +12,7 @@ import {
   Dropdown,
   Input,
   Modal,
+  SearchIcon,
   SparklesIcon,
   StarRating,
   StatCard,
@@ -37,6 +38,14 @@ export default function SellerDashboardPage() {
   const [sellerReviews, setSellerReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+
+  // Search & filters per tab
+  const [listingSearch, setListingSearch] = useState("");
+  const [listingCat, setListingCat] = useState("all");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderStatus, setOrderStatus] = useState("all");
+  const [reviewSearch, setReviewSearch] = useState("");
+  const [reviewStar, setReviewStar] = useState("all");
 
   // New listing form
   const [title, setTitle] = useState("");
@@ -238,6 +247,40 @@ export default function SellerDashboardPage() {
     { key: "stock", header: "Stock", render: (p) => <span>{p.stock} left</span> },
   ];
 
+  const filteredProducts = useMemo(() => {
+    const q = listingSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      if (listingCat !== "all" && p.category !== listingCat) return false;
+      if (q && !p.title.toLowerCase().includes(q) && !p.tags.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [products, listingSearch, listingCat]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (orderStatus !== "all" && o.status !== orderStatus) return false;
+      if (q && !String(o.id).includes(q) && !o.shipping_address.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [orders, orderSearch, orderStatus]);
+
+  const filteredReviews = useMemo(() => {
+    const q = reviewSearch.trim().toLowerCase();
+    return sellerReviews.filter((r) => {
+      if (reviewStar !== "all" && r.rating !== Number(reviewStar)) return false;
+      if (
+        q &&
+        !(r.product_title || "").toLowerCase().includes(q) &&
+        !r.buyer_name.toLowerCase().includes(q) &&
+        !r.comment.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [sellerReviews, reviewSearch, reviewStar]);
+
   const totalSales = orders.reduce((acc, o) => acc + o.total_amount, 0);
   const avgStoreRating =
     sellerReviews.length > 0
@@ -305,18 +348,61 @@ export default function SellerDashboardPage() {
 
       {activeTab === "listings" && (
         <Card>
-          <CardHeader title="All Store Listings" subtitle="Manage inventory & pricing" />
-          <div className="p-4">
-            <Table columns={productColumns} data={products} keyExtractor={(p) => p.id} emptyText="No listings yet." />
+          <CardHeader title={`All Store Listings (${filteredProducts.length})`} subtitle="Manage inventory & pricing" />
+          <div className="p-4 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 max-w-sm">
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={listingSearch}
+                  onChange={(e) => setListingSearch(e.target.value)}
+                  placeholder="Search listings or tags..."
+                  className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <Dropdown
+                value={listingCat}
+                onChange={setListingCat}
+                options={[
+                  { label: "All Categories", value: "all" },
+                  ...CATEGORIES.map((c) => ({ label: c, value: c })),
+                ]}
+              />
+            </div>
+            <Table columns={productColumns} data={filteredProducts} keyExtractor={(p) => p.id} emptyText="No matching listings." />
           </div>
         </Card>
       )}
 
       {activeTab === "orders" && (
         <Card>
-          <CardHeader title="Orders & Fulfillment" subtitle="Update shipping & delivery status" />
-          <div className="p-4">
-            <Table columns={orderColumns} data={orders} keyExtractor={(o) => o.id} emptyText="No orders yet." />
+          <CardHeader title={`Orders & Fulfillment (${filteredOrders.length})`} subtitle="Update shipping & delivery status" />
+          <div className="p-4 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 max-w-sm">
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="Search Order # or address..."
+                  className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <Dropdown
+                value={orderStatus}
+                onChange={setOrderStatus}
+                options={[
+                  { label: "All Statuses", value: "all" },
+                  { label: "Pending", value: "pending" },
+                  { label: "Confirmed", value: "confirmed" },
+                  { label: "Shipped", value: "shipped" },
+                  { label: "Delivered", value: "delivered" },
+                ]}
+              />
+            </div>
+            <Table columns={orderColumns} data={filteredOrders} keyExtractor={(o) => o.id} emptyText="No matching orders." />
           </div>
         </Card>
       )}
@@ -324,15 +410,40 @@ export default function SellerDashboardPage() {
       {activeTab === "reviews" && (
         <Card>
           <CardHeader
-            title={`Customer Ratings & Reviews (${sellerReviews.length})`}
+            title={`Customer Ratings & Reviews (${filteredReviews.length})`}
             subtitle={`Store average: ${avgStoreRating === "—" ? "No ratings yet" : `${avgStoreRating} / 5.0`}`}
           />
-          <div className="p-4">
-            {sellerReviews.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-500">No customer reviews on your listings yet.</p>
+          <div className="p-4 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 max-w-sm">
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={reviewSearch}
+                  onChange={(e) => setReviewSearch(e.target.value)}
+                  placeholder="Search product, buyer, or comment..."
+                  className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <Dropdown
+                value={reviewStar}
+                onChange={setReviewStar}
+                options={[
+                  { label: "All Ratings", value: "all" },
+                  { label: "5 Stars", value: "5" },
+                  { label: "4 Stars", value: "4" },
+                  { label: "3 Stars", value: "3" },
+                  { label: "2 Stars", value: "2" },
+                  { label: "1 Star", value: "1" },
+                ]}
+              />
+            </div>
+
+            {filteredReviews.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">No matching reviews.</p>
             ) : (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {sellerReviews.map((r) => (
+                {filteredReviews.map((r) => (
                   <div key={r.id} className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4 space-y-2.5">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">

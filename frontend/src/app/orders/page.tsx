@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { apiFetch, Order } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
-import { Button, Card } from "@/components/ui";
+import { Button, Card, Dropdown, SearchIcon } from "@/components/ui";
 
 const STEPS = [
   { key: "pending", label: "Order Placed", desc: "Awaiting confirmation" },
@@ -114,6 +114,8 @@ function OrderProgressTracker({ status }: Readonly<{ status: Order["status"] }>)
 export default function OrdersPage() {
   const { token, ready } = useApp();
   const [orders, setOrders] = useState<Order[]>([]);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -127,6 +129,22 @@ export default function OrdersPage() {
       .catch(() => setOrders([]))
       .finally(() => setLoading(false));
   }, [ready, token]);
+
+  const filteredOrders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (statusFilter !== "all" && o.status !== statusFilter) return false;
+      if (
+        q &&
+        !String(o.id).includes(q) &&
+        !o.shipping_address.toLowerCase().includes(q) &&
+        !o.items.some((i) => i.product_title.toLowerCase().includes(q))
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [orders, search, statusFilter]);
 
   if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading orders...</div>;
 
@@ -147,7 +165,7 @@ export default function OrdersPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900">Track Your Orders</h1>
           <p className="text-xs text-slate-500">
-            {orders.length} {orders.length === 1 ? "order" : "orders"} found
+            {filteredOrders.length} {filteredOrders.length === 1 ? "order" : "orders"} found
           </p>
         </div>
         <Link href="/marketplace">
@@ -155,13 +173,38 @@ export default function OrdersPage() {
         </Link>
       </div>
 
-      {orders.length === 0 ? (
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1 max-w-sm">
+          <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search Order #, product, or address..."
+            className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+          />
+        </div>
+        <Dropdown
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[
+            { label: "All Statuses", value: "all" },
+            { label: "Pending", value: "pending" },
+            { label: "Confirmed", value: "confirmed" },
+            { label: "Shipped", value: "shipped" },
+            { label: "Delivered", value: "delivered" },
+            { label: "Cancelled", value: "cancelled" },
+          ]}
+        />
+      </div>
+
+      {filteredOrders.length === 0 ? (
         <Card className="p-10 text-center text-sm text-slate-500">
-          No orders yet.
+          No matching orders found.
         </Card>
       ) : (
         <div className="space-y-5">
-          {orders.map((order) => (
+          {filteredOrders.map((order) => (
             <Card key={order.id} className="p-5 sm:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>

@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { apiFetch, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
-import { Button, Card, StarRating } from "@/components/ui";
+import { Button, Card, Dropdown, SearchIcon, StarRating } from "@/components/ui";
 
 export default function MyReviewsPage() {
   const { user, token, ready } = useApp();
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [search, setSearch] = useState("");
+  const [starFilter, setStarFilter] = useState("all");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -22,6 +24,21 @@ export default function MyReviewsPage() {
       .catch(() => setReviews([]))
       .finally(() => setLoading(false));
   }, [ready, token]);
+
+  const filteredReviews = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return reviews.filter((r) => {
+      if (starFilter !== "all" && r.rating !== Number(starFilter)) return false;
+      if (
+        q &&
+        !(r.product_title || "").toLowerCase().includes(q) &&
+        !r.comment.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [reviews, search, starFilter]);
 
   if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading your reviews...</div>;
 
@@ -42,7 +59,7 @@ export default function MyReviewsPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900">My Reviews</h1>
           <p className="text-xs text-slate-500">
-            {reviews.length} {reviews.length === 1 ? "review" : "reviews"} submitted
+            {filteredReviews.length} {filteredReviews.length === 1 ? "review" : "reviews"} found
           </p>
         </div>
         <Link href="/marketplace">
@@ -50,13 +67,38 @@ export default function MyReviewsPage() {
         </Link>
       </div>
 
-      {reviews.length === 0 ? (
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1 max-w-sm">
+          <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by product or comment..."
+            className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+          />
+        </div>
+        <Dropdown
+          value={starFilter}
+          onChange={setStarFilter}
+          options={[
+            { label: "All Ratings", value: "all" },
+            { label: "5 Stars", value: "5" },
+            { label: "4 Stars", value: "4" },
+            { label: "3 Stars", value: "3" },
+            { label: "2 Stars", value: "2" },
+            { label: "1 Star", value: "1" },
+          ]}
+        />
+      </div>
+
+      {filteredReviews.length === 0 ? (
         <Card className="p-10 text-center text-sm text-slate-500">
-          You haven&apos;t reviewed any products yet.
+          No matching reviews found.
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {reviews.map((r) => (
+          {filteredReviews.map((r) => (
             <Card key={r.id} className="flex flex-col gap-3 p-4">
               <div className="flex items-center gap-3">
                 {r.product_image ? (

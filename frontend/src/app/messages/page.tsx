@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
-import { Button, Card, ChevronLeftIcon } from "@/components/ui";
+import { Button, Card, ChevronLeftIcon, Dropdown, SearchIcon } from "@/components/ui";
 
 interface Thread {
   other_user_id: number;
@@ -32,6 +32,8 @@ function formatTime(iso: string) {
 export default function MessagesPage() {
   const { user, token, ready } = useApp();
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [threadSearch, setThreadSearch] = useState("");
+  const [threadRole, setThreadRole] = useState("all");
   const [activeUserId, setActiveUserId] = useState<number | null>(null);
   const [mobileShowChat, setMobileShowChat] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -62,6 +64,17 @@ export default function MessagesPage() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  const filteredThreads = useMemo(() => {
+    const q = threadSearch.trim().toLowerCase();
+    return threads.filter((t) => {
+      if (threadRole !== "all" && t.other_user_role !== threadRole) return false;
+      if (q && !t.other_user_name.toLowerCase().includes(q) && !t.last_message.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [threads, threadSearch, threadRole]);
 
   const activeThread = threads.find((t) => t.other_user_id === activeUserId);
 
@@ -130,11 +143,32 @@ export default function MessagesPage() {
               mobileShowChat ? "hidden md:flex" : "flex"
             }`}
           >
-            <div className="border-b border-slate-200 px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate-400">
-              Conversations ({threads.length})
+            <div className="border-b border-slate-200 p-3 space-y-2">
+              <div className="flex items-center justify-between px-1 text-xs font-bold uppercase tracking-wider text-slate-400">
+                <span>Conversations ({filteredThreads.length})</span>
+                <Dropdown
+                  value={threadRole}
+                  onChange={setThreadRole}
+                  options={[
+                    { label: "All", value: "all" },
+                    { label: "Sellers", value: "seller" },
+                    { label: "Buyers", value: "buyer" },
+                  ]}
+                />
+              </div>
+              <div className="relative">
+                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={threadSearch}
+                  onChange={(e) => setThreadSearch(e.target.value)}
+                  placeholder="Search conversations..."
+                  className="w-full rounded-full border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs focus:border-[#5B21B6] focus:outline-none"
+                />
+              </div>
             </div>
             <div className="flex-1 space-y-1.5 overflow-y-auto p-3">
-              {threads.map((t) => {
+              {filteredThreads.map((t) => {
                 const active = activeUserId === t.other_user_id;
                 const initial = t.other_user_name.charAt(0).toUpperCase();
                 return (

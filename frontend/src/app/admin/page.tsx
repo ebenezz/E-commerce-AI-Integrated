@@ -30,16 +30,164 @@ interface AdminInsights {
   provider: string;
 }
 
+interface AdminAnalytics {
+  users_by_role: { buyer: number; seller: number; admin: number };
+  user_signups: { date: string; count: number; cumulative: number }[];
+}
+
 const PAGE_SIZE = 8;
+
+function UserSignupsChart({ data }: Readonly<{ data: AdminAnalytics["user_signups"] }>) {
+  if (data.length === 0) {
+    return <p className="py-10 text-center text-xs text-slate-400">No user signup records yet.</p>;
+  }
+
+  const width = 460;
+  const height = 180;
+  const padX = 28;
+  const padY = 22;
+  const maxVal = Math.max(1, ...data.map((d) => d.cumulative));
+  const stepX = data.length > 1 ? (width - padX * 2) / (data.length - 1) : 0;
+
+  const points = data.map((d, idx) => {
+    const x = data.length === 1 ? width / 2 : padX + idx * stepX;
+    const y = height - padY - (d.cumulative / maxVal) * (height - padY * 2);
+    return { x, y, ...d };
+  });
+
+  const linePath = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+  const areaPath =
+    points.length > 1
+      ? `${linePath} L ${points[points.length - 1].x} ${height - padY} L ${points[0].x} ${height - padY} Z`
+      : "";
+
+  return (
+    <div className="space-y-3">
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+        <defs>
+          <linearGradient id="signupArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#5B21B6" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#5B21B6" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+
+        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke="#E2E8F0" strokeWidth="1" />
+        {areaPath && <path d={areaPath} fill="url(#signupArea)" />}
+        {points.length > 1 && (
+          <path d={linePath} fill="none" stroke="#5B21B6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        )}
+
+        {points.map((p) => (
+          <g key={p.date}>
+            <circle cx={p.x} cy={p.y} r="5" fill="#5B21B6" stroke="#FFFFFF" strokeWidth="2" />
+            <text x={p.x} y={p.y - 10} textAnchor="middle" className="fill-slate-800 text-[10px] font-bold">
+              {p.cumulative}
+            </text>
+            <text x={p.x} y={height - 4} textAnchor="middle" className="fill-slate-400 text-[9px]">
+              {p.date.slice(5)}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function UsersByRoleChart({ roles }: Readonly<{ roles: AdminAnalytics["users_by_role"] }>) {
+  const customers = roles.buyer || 0;
+  const sellers = roles.seller || 0;
+  const admins = roles.admin || 0;
+  const total = Math.max(1, customers + sellers + admins);
+
+  const radius = 52;
+  const circumference = 2 * Math.PI * radius;
+  const custDash = (customers / total) * circumference;
+  const sellDash = (sellers / total) * circumference;
+  const adminDash = (admins / total) * circumference;
+
+  return (
+    <div className="flex flex-col items-center justify-center gap-6 sm:flex-row">
+      <div className="relative h-36 w-36 shrink-0">
+        <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
+          <circle cx="70" cy="70" r={radius} fill="none" stroke="#F1F5F9" strokeWidth="18" />
+          <circle
+            cx="70"
+            cy="70"
+            r={radius}
+            fill="none"
+            stroke="#5B21B6"
+            strokeWidth="18"
+            strokeDasharray={`${custDash} ${circumference}`}
+            strokeDashoffset={0}
+          />
+          <circle
+            cx="70"
+            cy="70"
+            r={radius}
+            fill="none"
+            stroke="#4F46E5"
+            strokeWidth="18"
+            strokeDasharray={`${sellDash} ${circumference}`}
+            strokeDashoffset={-custDash}
+          />
+          <circle
+            cx="70"
+            cy="70"
+            r={radius}
+            fill="none"
+            stroke="#0F172A"
+            strokeWidth="18"
+            strokeDasharray={`${adminDash} ${circumference}`}
+            strokeDashoffset={-(custDash + sellDash)}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="text-xl font-extrabold text-slate-900">{customers + sellers + admins}</span>
+          <span className="text-[10px] font-semibold uppercase text-slate-400">Users</span>
+        </div>
+      </div>
+
+      <div className="w-full max-w-xs space-y-2.5 text-xs">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 font-semibold text-slate-700">
+            <span className="h-3 w-3 rounded-full bg-[#5B21B6]" />
+            Customers (Buyers)
+          </span>
+          <span className="font-bold text-slate-900">
+            {customers} ({Math.round((customers / total) * 100)}%)
+          </span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 font-semibold text-slate-700">
+            <span className="h-3 w-3 rounded-full bg-[#4F46E5]" />
+            Sellers (Vendors)
+          </span>
+          <span className="font-bold text-slate-900">
+            {sellers} ({Math.round((sellers / total) * 100)}%)
+          </span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 font-semibold text-slate-700">
+            <span className="h-3 w-3 rounded-full bg-[#0F172A]" />
+            Admins
+          </span>
+          <span className="font-bold text-slate-900">
+            {admins} ({Math.round((admins / total) * 100)}%)
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function AdminDashboardPage() {
   const { user, token, ready } = useApp();
   const [activeTab, setActiveTab] = useState("overview");
   const [insights, setInsights] = useState<AdminInsights | null>(null);
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [prodPage, setProdPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
   // User Management filters & pagination
@@ -47,6 +195,17 @@ export default function AdminDashboardPage() {
   const [roleFilter, setRoleFilter] = useState("all");
   const [userPage, setUserPage] = useState(1);
   const [feedback, setFeedback] = useState("");
+
+  // Product Moderation filters & pagination
+  const [prodSearch, setProdSearch] = useState("");
+  const [prodCategory, setProdCategory] = useState("all");
+  const [prodVisibility, setProdVisibility] = useState("all");
+  const [prodPage, setProdPage] = useState(1);
+
+  // Orders filters & pagination
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderStatusFilter, setOrderStatusFilter] = useState("all");
+  const [orderPage, setOrderPage] = useState(1);
 
   // Create User Modal
   const [showCreateUser, setShowCreateUser] = useState(false);
@@ -76,12 +235,14 @@ export default function AdminDashboardPage() {
     }
     Promise.all([
       apiFetch<AdminInsights>("/api/ai/admin-insights", {}, token).catch(() => null),
+      apiFetch<AdminAnalytics>("/api/admin/analytics", {}, token).catch(() => null),
       apiFetch<User[]>("/api/admin/users", {}, token).catch(() => []),
       apiFetch<Product[]>("/api/admin/products", {}, token).catch(() => []),
       apiFetch<Order[]>("/api/orders", {}, token).catch(() => []),
     ])
-      .then(([ins, u, p, o]) => {
+      .then(([ins, ana, u, p, o]) => {
         setInsights(ins);
+        setAnalytics(ana);
         setUsers(u);
         setProducts(p);
         setOrders(o);
@@ -100,8 +261,44 @@ export default function AdminDashboardPage() {
     });
   }, [users, userSearch, roleFilter]);
 
+  const filteredProducts = useMemo(() => {
+    const q = prodSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      if (prodCategory !== "all" && p.category !== prodCategory) return false;
+      if (prodVisibility === "visible" && !p.is_active) return false;
+      if (prodVisibility === "hidden" && p.is_active) return false;
+      if (q && !p.title.toLowerCase().includes(q) && !(p.seller_name || "").toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [products, prodSearch, prodCategory, prodVisibility]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (orderStatusFilter !== "all" && o.status !== orderStatusFilter) return false;
+      if (
+        q &&
+        !String(o.id).includes(q) &&
+        !(o.buyer_name || "").toLowerCase().includes(q) &&
+        !(o.buyer_email || "").toLowerCase().includes(q) &&
+        !o.shipping_address.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [orders, orderSearch, orderStatusFilter]);
+
   const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
   const pagedUsers = filteredUsers.slice((userPage - 1) * PAGE_SIZE, userPage * PAGE_SIZE);
+
+  const totalProdPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const pagedProducts = filteredProducts.slice((prodPage - 1) * PAGE_SIZE, prodPage * PAGE_SIZE);
+
+  const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / PAGE_SIZE));
+  const pagedOrders = filteredOrders.slice((orderPage - 1) * PAGE_SIZE, orderPage * PAGE_SIZE);
 
   const toggleUser = async (id: number) => {
     if (!token) return;
@@ -203,6 +400,16 @@ export default function AdminDashboardPage() {
     setProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
   };
 
+  const handleOrderStatus = async (orderId: number, status: string) => {
+    if (!token) return;
+    const updated = await apiFetch<Order>(
+      `/api/orders/${orderId}/status`,
+      { method: "PATCH", body: JSON.stringify({ status }) },
+      token
+    );
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+  };
+
   if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading Admin Dashboard...</div>;
 
   if (!user || user.role !== "admin") {
@@ -296,7 +503,9 @@ export default function AdminDashboardPage() {
       render: (p) => (
         <div>
           <p className="font-semibold text-slate-900">{p.title}</p>
-          <p className="text-xs text-slate-500">{p.category}</p>
+          <p className="text-xs text-slate-500">
+            {p.category} {p.seller_name ? `• ${p.seller_name}` : ""}
+          </p>
         </div>
       ),
     },
@@ -329,12 +538,25 @@ export default function AdminDashboardPage() {
       ),
     },
     { key: "address", header: "Shipping", render: (o) => <span className="text-xs text-slate-500">{o.shipping_address}</span> },
-    { key: "status", header: "Status", render: (o) => <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-[#5B21B6] capitalize">{o.status}</span> },
+    {
+      key: "status",
+      header: "Status",
+      render: (o) => (
+        <Dropdown
+          value={o.status}
+          onChange={(val) => handleOrderStatus(o.id, val)}
+          options={[
+            { label: "Pending", value: "pending" },
+            { label: "Confirmed", value: "confirmed" },
+            { label: "Shipped", value: "shipped" },
+            { label: "Delivered", value: "delivered" },
+            { label: "Cancelled", value: "cancelled" },
+          ]}
+        />
+      ),
+    },
     { key: "total", header: "Total", render: (o) => <span className="font-bold">${o.total_amount.toFixed(2)}</span> },
   ];
-
-  const totalProdPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
-  const pagedProducts = products.slice((prodPage - 1) * PAGE_SIZE, prodPage * PAGE_SIZE);
 
   return (
     <DashboardShell
@@ -370,27 +592,55 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {activeTab === "overview" && insights && (
+      {activeTab === "overview" && (
         <div className="space-y-8">
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <StatCard label="Total Revenue" value={`$${insights.total_revenue.toFixed(2)}`} />
-            <StatCard label="Total Orders" value={insights.total_orders} />
-            <StatCard label="Products" value={insights.total_products} />
-            <StatCard label="Registered Users" value={insights.total_users} />
-          </div>
-
-          <Card className="border-violet-200 bg-violet-50/60 p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                <SparklesIcon className="h-4 w-4 text-[#5B21B6]" />
-                AI Executive Insights
-              </h2>
-              <span className="rounded-full bg-[#5B21B6] px-2.5 py-0.5 text-xs font-semibold text-white">
-                {insights.provider}
-              </span>
+          {insights && (
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              <StatCard label="Total Revenue" value={`$${insights.total_revenue.toFixed(2)}`} />
+              <StatCard label="Total Orders" value={insights.total_orders} />
+              <StatCard label="Products" value={insights.total_products} />
+              <StatCard label="Registered Users" value={insights.total_users} />
             </div>
-            <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{insights.summary}</p>
-          </Card>
+          )}
+
+          {analytics && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <Card>
+                <CardHeader
+                  title="Total User Subscriptions"
+                  subtitle="Cumulative user signups from database"
+                />
+                <div className="p-5">
+                  <UserSignupsChart data={analytics.user_signups} />
+                </div>
+              </Card>
+
+              <Card>
+                <CardHeader
+                  title="Users by Role"
+                  subtitle="Customers vs Sellers distribution"
+                />
+                <div className="p-5">
+                  <UsersByRoleChart roles={analytics.users_by_role} />
+                </div>
+              </Card>
+            </div>
+          )}
+
+          {insights && (
+            <Card className="border-violet-200 bg-violet-50/60 p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                  <SparklesIcon className="h-4 w-4 text-[#5B21B6]" />
+                  AI Executive Insights
+                </h2>
+                <span className="rounded-full bg-[#5B21B6] px-2.5 py-0.5 text-xs font-semibold text-white">
+                  {insights.provider}
+                </span>
+              </div>
+              <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{insights.summary}</p>
+            </Card>
+          )}
         </div>
       )}
 
@@ -443,9 +693,55 @@ export default function AdminDashboardPage() {
 
       {activeTab === "products" && (
         <Card>
-          <CardHeader title={`Listings Moderation (${products.length})`} subtitle="Show or hide marketplace listings" />
-          <div className="p-4 space-y-3">
-            <Table columns={productColumns} data={pagedProducts} keyExtractor={(p) => p.id} />
+          <CardHeader title={`Listings Moderation (${filteredProducts.length})`} subtitle="Search, filter, and moderate listings" />
+          <div className="p-4 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 max-w-sm">
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={prodSearch}
+                  onChange={(e) => {
+                    setProdSearch(e.target.value);
+                    setProdPage(1);
+                  }}
+                  placeholder="Search title or seller..."
+                  className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Dropdown
+                  value={prodCategory}
+                  onChange={(v) => {
+                    setProdCategory(v);
+                    setProdPage(1);
+                  }}
+                  options={[
+                    { label: "All Categories", value: "all" },
+                    { label: "Electronics", value: "Electronics" },
+                    { label: "Fashion", value: "Fashion" },
+                    { label: "Home & Living", value: "Home & Living" },
+                    { label: "Sports & Outdoors", value: "Sports & Outdoors" },
+                    { label: "Books", value: "Books" },
+                    { label: "Services", value: "Services" },
+                  ]}
+                />
+                <Dropdown
+                  value={prodVisibility}
+                  onChange={(v) => {
+                    setProdVisibility(v);
+                    setProdPage(1);
+                  }}
+                  options={[
+                    { label: "All Status", value: "all" },
+                    { label: "Visible", value: "visible" },
+                    { label: "Hidden", value: "hidden" },
+                  ]}
+                />
+              </div>
+            </div>
+
+            <Table columns={productColumns} data={pagedProducts} keyExtractor={(p) => p.id} emptyText="No matching listings." />
             <Pagination page={prodPage} totalPages={totalProdPages} onPageChange={setProdPage} />
           </div>
         </Card>
@@ -453,9 +749,41 @@ export default function AdminDashboardPage() {
 
       {activeTab === "orders" && (
         <Card>
-          <CardHeader title={`Platform Orders (${orders.length})`} subtitle="All buyer orders across sellers" />
-          <div className="p-4">
-            <Table columns={orderColumns} data={orders} keyExtractor={(o) => o.id} />
+          <CardHeader title={`Platform Orders (${filteredOrders.length})`} subtitle="Search, filter, and update order statuses" />
+          <div className="p-4 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 max-w-sm">
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={orderSearch}
+                  onChange={(e) => {
+                    setOrderSearch(e.target.value);
+                    setOrderPage(1);
+                  }}
+                  placeholder="Search Order #, buyer, or address..."
+                  className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <Dropdown
+                value={orderStatusFilter}
+                onChange={(v) => {
+                  setOrderStatusFilter(v);
+                  setOrderPage(1);
+                }}
+                options={[
+                  { label: "All Statuses", value: "all" },
+                  { label: "Pending", value: "pending" },
+                  { label: "Confirmed", value: "confirmed" },
+                  { label: "Shipped", value: "shipped" },
+                  { label: "Delivered", value: "delivered" },
+                  { label: "Cancelled", value: "cancelled" },
+                ]}
+              />
+            </div>
+
+            <Table columns={orderColumns} data={pagedOrders} keyExtractor={(o) => o.id} emptyText="No matching orders." />
+            <Pagination page={orderPage} totalPages={totalOrderPages} onPageChange={setOrderPage} />
           </div>
         </Card>
       )}

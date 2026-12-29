@@ -182,6 +182,36 @@ def delete_user(
     return {"ok": True}
 
 
+@router.get("/analytics")
+def get_admin_analytics(
+    _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    role_rows = db.query(User.role, func.count(User.id)).group_by(User.role).all()
+    users_by_role = {"buyer": 0, "seller": 0, "admin": 0}
+    for role, count in role_rows:
+        key = role.value if hasattr(role, "value") else str(role)
+        users_by_role[key] = int(count)
+
+    signup_rows = (
+        db.query(func.date(User.created_at).label("day"), func.count(User.id))
+        .group_by(func.date(User.created_at))
+        .order_by(func.date(User.created_at).asc())
+        .all()
+    )
+    user_signups: list[dict] = []
+    cumulative = 0
+    for day, count in signup_rows:
+        cnt = int(count)
+        cumulative += cnt
+        user_signups.append({"date": str(day), "count": cnt, "cumulative": cumulative})
+
+    return {
+        "users_by_role": users_by_role,
+        "user_signups": user_signups,
+    }
+
+
 @router.get("/products", response_model=list[ProductOut])
 def list_all_products(
     _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
