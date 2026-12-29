@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, NotificationItem, Product, User } from "@/lib/api";
 
@@ -29,6 +29,8 @@ interface AppContextValue {
   removeFromCart: (productId: number) => void;
   clearCart: () => void;
   refreshNotifications: () => Promise<void>;
+  markNotificationRead: (id: number) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -42,7 +44,7 @@ function loadUserCart(userId: number): CartEntry[] {
   }
 }
 
-export function AppProvider({ children }: { children: React.ReactNode }) {
+export function AppProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [cart, ready, user]);
 
-  const refreshNotifications = async () => {
+  const refreshNotifications = useCallback(async () => {
     if (!token) return;
     try {
       const data = await apiFetch<NotificationItem[]>("/api/notifications", {}, token);
@@ -88,9 +90,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-  };
+  }, [token]);
 
-  const login = async (email: string, password: string) => {
+  const markNotificationRead = useCallback(async (id: number) => {
+    if (!token) return;
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+    await apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" }, token).catch(() => {});
+  }, [token]);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    if (!token) return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    await apiFetch("/api/notifications/read-all", { method: "PATCH" }, token).catch(() => {});
+  }, [token]);
+
+  const login = useCallback(async (email: string, password: string) => {
     const res = await apiFetch<{ access_token: string; user: User }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
@@ -102,9 +116,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const notifs = await apiFetch<NotificationItem[]>("/api/notifications", {}, res.access_token).catch(() => []);
     setNotifications(notifs);
     return res.user;
-  };
+  }, []);
 
-  const register = async (payload: {
+  const register = useCallback(async (payload: {
     email: string;
     full_name: string;
     password: string;
@@ -120,17 +134,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUser(res.user);
     setCart([]);
     return res.user;
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem("shopai_token");
     setToken(null);
     setUser(null);
     setCart([]);
     setNotifications([]);
-  };
+  }, []);
 
-  const addToCart = (product: Product, qty = 1): boolean => {
+  const addToCart = useCallback((product: Product, qty = 1): boolean => {
     if (!user || !token) {
       router.push("/login");
       return false;
@@ -145,45 +159,62 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return [...prev, { product, quantity: qty }];
     });
     return true;
-  };
+  }, [user, token, router]);
 
-  const updateCartQty = (productId: number, qty: number) => {
+  const updateCartQty = useCallback((productId: number, qty: number) => {
     if (!user) return;
     if (qty <= 0) {
       setCart((prev) => prev.filter((c) => c.product.id !== productId));
       return;
     }
     setCart((prev) => prev.map((c) => (c.product.id === productId ? { ...c, quantity: qty } : c)));
-  };
+  }, [user]);
 
-  const removeFromCart = (productId: number) => {
+  const removeFromCart = useCallback((productId: number) => {
     if (!user) return;
     setCart((prev) => prev.filter((c) => c.product.id !== productId));
-  };
+  }, [user]);
 
-  const clearCart = () => setCart([]);
+  const clearCart = useCallback(() => setCart([]), []);
 
-  return (
-    <AppContext.Provider
-      value={{
-        user,
-        token,
-        cart,
-        notifications,
-        ready,
-        login,
-        register,
-        logout,
-        addToCart,
-        updateCartQty,
-        removeFromCart,
-        clearCart,
-        refreshNotifications,
-      }}
-    >
-      {children}
-    </AppContext.Provider>
+  const value = useMemo<AppContextValue>(
+    () => ({
+      user,
+      token,
+      cart,
+      notifications,
+      ready,
+      login,
+      register,
+      logout,
+      addToCart,
+      updateCartQty,
+      removeFromCart,
+      clearCart,
+      refreshNotifications,
+      markNotificationRead,
+      markAllNotificationsRead,
+    }),
+    [
+      user,
+      token,
+      cart,
+      notifications,
+      ready,
+      login,
+      register,
+      logout,
+      addToCart,
+      updateCartQty,
+      removeFromCart,
+      clearCart,
+      refreshNotifications,
+      markNotificationRead,
+      markAllNotificationsRead,
+    ]
   );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
 export function useApp() {

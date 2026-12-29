@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 
 interface ChatTurn {
+  id: string;
   role: "user" | "assistant";
   text: string;
   productIds?: number[];
@@ -14,10 +15,23 @@ interface ChatTurn {
 export function AiAssistantWidget() {
   const { token } = useApp();
   const [open, setOpen] = useState(false);
+  const widgetRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerOutside = (e: PointerEvent) => {
+      if (widgetRef.current && !widgetRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerOutside);
+    return () => document.removeEventListener("pointerdown", onPointerOutside);
+  }, [open]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([
     {
+      id: "welcome",
       role: "assistant",
       text: "Hi! I'm ShopAI Assistant. Ask me to find products, compare options, or check your orders.",
     },
@@ -27,7 +41,7 @@ export function AiAssistantWidget() {
     e.preventDefault();
     const msg = input.trim();
     if (!msg || loading) return;
-    setTurns((prev) => [...prev, { role: "user", text: msg }]);
+    setTurns((prev) => [...prev, { id: `${Date.now()}-u`, role: "user", text: msg }]);
     setInput("");
     setLoading(true);
     try {
@@ -41,12 +55,12 @@ export function AiAssistantWidget() {
       );
       setTurns((prev) => [
         ...prev,
-        { role: "assistant", text: res.reply, productIds: res.recommended_product_ids },
+        { id: `${Date.now()}-a`, role: "assistant", text: res.reply, productIds: res.recommended_product_ids },
       ]);
     } catch {
       setTurns((prev) => [
         ...prev,
-        { role: "assistant", text: "Sorry, I couldn't reach the AI service right now." },
+        { id: `${Date.now()}-e`, role: "assistant", text: "Sorry, I couldn't reach the AI service right now." },
       ]);
     } finally {
       setLoading(false);
@@ -54,7 +68,7 @@ export function AiAssistantWidget() {
   };
 
   return (
-    <div className="fixed bottom-20 right-4 z-50 md:bottom-5 md:right-5">
+    <div ref={widgetRef} className="fixed bottom-20 right-4 z-50 md:bottom-5 md:right-5">
       {open && (
         <div className="mb-3 flex h-96 w-80 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:w-96">
           <div className="flex items-center justify-between bg-gradient-to-r from-[#0B0F19] via-[#1E1B4B] to-[#5B21B6] px-4 py-3 text-white">
@@ -65,8 +79,8 @@ export function AiAssistantWidget() {
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
-            {turns.map((t, idx) => (
-              <div key={idx} className={`flex flex-col ${t.role === "user" ? "items-end" : "items-start"}`}>
+            {turns.map((t) => (
+              <div key={t.id} className={`flex flex-col ${t.role === "user" ? "items-end" : "items-start"}`}>
                 <div
                   className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3.5 py-2 ${
                     t.role === "user" ? "bg-[#5B21B6] text-white" : "bg-slate-100 text-slate-800"

@@ -1,16 +1,28 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
 import { BellIcon, Button, CartIcon, SearchIcon } from "@/components/ui";
 
 export function Navbar() {
-  const { user, cart, notifications, logout } = useApp();
+  const { user, cart, notifications, logout, markNotificationRead, markAllNotificationsRead } = useApp();
   const [query, setQuery] = useState("");
   const [showNotifs, setShowNotifs] = useState(false);
+  const notifsRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+
+  useEffect(() => {
+    if (!showNotifs) return;
+    const onPointerOutside = (e: PointerEvent) => {
+      if (notifsRef.current && !notifsRef.current.contains(e.target as Node)) {
+        setShowNotifs(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerOutside);
+    return () => document.removeEventListener("pointerdown", onPointerOutside);
+  }, [showNotifs]);
 
   const totalItems = cart.reduce((acc, c) => acc + c.quantity, 0);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
@@ -86,7 +98,7 @@ export function Navbar() {
           )}
 
           {user && (
-            <div className="relative">
+            <div ref={notifsRef} className="relative">
               <button
                 type="button"
                 onClick={() => setShowNotifs((s) => !s)}
@@ -101,18 +113,45 @@ export function Navbar() {
                 )}
               </button>
               {showNotifs && (
-                <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl">
-                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Notifications
-                  </p>
+                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Notifications
+                    </p>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllNotificationsRead}
+                        className="text-[11px] font-semibold text-[#5B21B6] hover:underline"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
                   {notifications.length === 0 ? (
                     <p className="text-xs text-slate-500">No notifications yet.</p>
                   ) : (
-                    <ul className="max-h-60 space-y-2 overflow-y-auto">
-                      {notifications.slice(0, 6).map((n) => (
-                        <li key={n.id} className="rounded-xl bg-slate-50 p-2.5 text-xs">
-                          <p className="font-semibold text-slate-800">{n.title}</p>
-                          <p className="text-slate-600">{n.body}</p>
+                    <ul className="max-h-64 space-y-2 overflow-y-auto">
+                      {notifications.slice(0, 8).map((n) => (
+                        <li
+                          key={n.id}
+                          className={`rounded-xl p-2.5 text-xs transition ${
+                            n.is_read ? "bg-slate-50" : "border border-violet-200 bg-violet-50/70"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="font-semibold text-slate-800">{n.title}</p>
+                            {!n.is_read && (
+                              <button
+                                type="button"
+                                onClick={() => markNotificationRead(n.id)}
+                                className="shrink-0 text-[10px] font-bold text-[#5B21B6] hover:underline"
+                              >
+                                Mark read
+                              </button>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-slate-600">{n.body}</p>
                         </li>
                       ))}
                     </ul>

@@ -16,7 +16,7 @@ export function Dropdown({
   placeholder = "Select...",
   fullWidth = false,
   className = "",
-}: {
+}: Readonly<{
   label?: string;
   value: string;
   options: DropdownOption[];
@@ -24,18 +24,18 @@ export function Dropdown({
   placeholder?: string;
   fullWidth?: boolean;
   className?: string;
-}) {
+}>) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onClickOutside = (e: MouseEvent) => {
+    const onPointerOutside = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
-    document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
+    document.addEventListener("pointerdown", onPointerOutside);
+    return () => document.removeEventListener("pointerdown", onPointerOutside);
   }, []);
 
   const selected = options.find((o) => o.value === value);

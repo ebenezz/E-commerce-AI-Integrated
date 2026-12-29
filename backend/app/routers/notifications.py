@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -19,8 +21,8 @@ class NotificationOut(BaseModel):
 
 @router.get("", response_model=list[NotificationOut])
 def list_notifications(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
 ):
     items = (
         db.query(Notification)
@@ -41,11 +43,24 @@ def list_notifications(
     ]
 
 
+@router.patch("/read-all")
+def mark_all_read(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    db.query(Notification).filter(
+        Notification.user_id == current_user.id,
+        Notification.is_read == False,  # noqa: E712
+    ).update({"is_read": True})
+    db.commit()
+    return {"ok": True}
+
+
 @router.patch("/{notification_id}/read")
 def mark_read(
     notification_id: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
 ):
     n = (
         db.query(Notification)
@@ -53,6 +68,6 @@ def mark_read(
         .first()
     )
     if n:
-        n.is_read = True
+        setattr(n, "is_read", True)
         db.commit()
     return {"ok": True}
