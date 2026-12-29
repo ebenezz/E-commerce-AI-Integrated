@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { apiFetch, Order, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
-import { ProfilePanel } from "@/components/ProfilePanel";
 import {
   ActionMenu,
   Button,
@@ -314,6 +313,48 @@ export default function SellerDashboardPage() {
     });
   }, [sellerReviews, reviewSearch, reviewStar]);
 
+  // Analytical series derived strictly from seller's real DB records
+  const salesByDate = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const o of orders) {
+      const day = o.created_at ? o.created_at.slice(0, 10) : "Unknown";
+      map.set(day, (map.get(day) || 0) + o.total_amount);
+    }
+    const sorted = Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+    let cumulative = 0;
+    return sorted.map(([date, amount]) => {
+      cumulative += amount;
+      return { date, amount: Math.round(amount * 100) / 100, cumulative: Math.round(cumulative * 100) / 100 };
+    });
+  }, [orders]);
+
+  const categoryBreakdown = useMemo(() => {
+    const map = new Map<string, { count: number; stock: number }>();
+    for (const p of products) {
+      const cur = map.get(p.category) || { count: 0, stock: 0 };
+      map.set(p.category, { count: cur.count + 1, stock: cur.stock + p.stock });
+    }
+    return Array.from(map.entries())
+      .map(([category, info]) => ({ category, ...info }))
+      .sort((a, b) => b.count - a.count);
+  }, [products]);
+
+  const orderStatusBreakdown = useMemo(() => {
+    const counts: Record<string, number> = { pending: 0, confirmed: 0, shipped: 0, delivered: 0 };
+    for (const o of orders) {
+      if (o.status in counts) counts[o.status] += 1;
+    }
+    return counts;
+  }, [orders]);
+
+  const ratingDistribution = useMemo(() => {
+    const counts: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    for (const r of sellerReviews) {
+      if (r.rating in counts) counts[r.rating] += 1;
+    }
+    return counts;
+  }, [sellerReviews]);
+
   const handleSendSellerMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token || !activeThreadUserId || !chatDraft.trim()) return;
@@ -444,7 +485,6 @@ export default function SellerDashboardPage() {
         { id: "orders", label: "Orders & Fulfillment", badge: orders.length },
         { id: "reviews", label: "Ratings & Reviews", badge: sellerReviews.length },
         { id: "messages", label: "Messages", badge: threads.length },
-        { id: "profile", label: "Profile & Security" },
       ]}
       headerAction={
         <Button size="sm" onClick={() => setShowCreateModal(true)}>
@@ -471,17 +511,132 @@ export default function SellerDashboardPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* Revenue Over Time SVG Chart */}
             <Card>
-              <CardHeader title="Recent Orders" subtitle="Latest buyer orders" />
-              <div className="p-4">
-                <Table columns={orderColumns} data={orders.slice(0, 5)} keyExtractor={(o) => o.id} emptyText="No orders yet." />
+              <CardHeader title="Cumulative Revenue" subtitle="Derived from your real orders" />
+              <div className="p-5">
+                {salesByDate.length === 0 ? (
+                  <p className="py-10 text-center text-xs text-slate-400">No order revenue data yet.</p>
+                ) : (
+                  (() => {
+                    const width = 460;
+                    const height = 180;
+                    const padX = 28;
+                    const padY = 24;
+                    const maxVal = Math.max(1, ...salesByDate.map((d) => d.cumulative));
+                    const stepX = salesByDate.length > 1 ? (width - padX * 2) / (salesByDate.length - 1) : 0;
+                    const pts = salesByDate.map((d, idx) => ({
+                      ...d,
+                      x: salesByDate.length === 1 ? width / 2 : padX + idx * stepX,
+                      y: height - padY - (d.cumulative / maxVal) * (height - padY * 2),
+                    }));
+                    const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+                    const areaPath =
+                      pts.length > 1
+                        ? `${linePath} L ${pts[pts.length - 1].x} ${height - padY} L ${pts[0].x} ${height - padY} Z`
+                        : "";
+                    return (
+                      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
+                        <defs>
+                          <linearGradient id="sellerRevArea" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#5B21B6" stopOpacity="0.28" />
+                            <stop offset="100%" stopColor="#5B21B6" stopOpacity="0.02" />
+                          </linearGradient>
+                        </defs>
+                        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke="#E2E8F0" strokeWidth="1" />
+                        {areaPath && <path d={areaPath} fill="url(#sellerRevArea)" />}
+                        {pts.length > 1 && (
+                          <path d={linePath} fill="none" stroke="#5B21B6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                        )}
+                        {pts.map((p) => (
+                          <g key={p.date}>
+                            <circle cx={p.x} cy={p.y} r="5" fill="#5B21B6" stroke="#FFFFFF" strokeWidth="2" />
+                            <text x={p.x} y={p.y - 10} textAnchor="middle" className="fill-slate-800 text-[10px] font-bold">
+                              ${p.cumulative.toFixed(0)}
+                            </text>
+                            <text x={p.x} y={height - 4} textAnchor="middle" className="fill-slate-400 text-[9px]">
+                              {p.date.slice(5)}
+                            </text>
+                          </g>
+                        ))}
+                      </svg>
+                    );
+                  })()
+                )}
               </div>
             </Card>
+
+            {/* Order Fulfillment Breakdown */}
             <Card>
-              <CardHeader title="Top Listings" subtitle="Your store catalog" />
-              <div className="p-4">
-                <Table columns={productColumns} data={products.slice(0, 5)} keyExtractor={(p) => p.id} emptyText="No listings yet." />
+              <CardHeader title="Order Fulfillment" subtitle="Orders grouped by current status" />
+              <div className="p-5 space-y-3">
+                {Object.entries(orderStatusBreakdown).map(([st, cnt]) => {
+                  const maxCnt = Math.max(1, ...Object.values(orderStatusBreakdown));
+                  const pct = Math.round((cnt / maxCnt) * 100);
+                  return (
+                    <div key={st} className="space-y-1 text-xs">
+                      <div className="flex justify-between font-semibold">
+                        <span className="capitalize text-slate-700">{st}</span>
+                        <span className="text-slate-900">{cnt}</span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div className="h-full rounded-full bg-[#5B21B6]" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* Listings by Category */}
+            <Card>
+              <CardHeader title="Listings by Category" subtitle="Catalog & inventory distribution" />
+              <div className="p-5 space-y-3">
+                {categoryBreakdown.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-400">No listings yet.</p>
+                ) : (
+                  categoryBreakdown.map((c) => {
+                    const maxCnt = Math.max(1, ...categoryBreakdown.map((x) => x.count));
+                    const pct = Math.round((c.count / maxCnt) * 100);
+                    return (
+                      <div key={c.category} className="space-y-1 text-xs">
+                        <div className="flex justify-between font-semibold">
+                          <span className="text-slate-700">{c.category}</span>
+                          <span className="text-slate-900">
+                            {c.count} items • {c.stock} in stock
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div className="h-full rounded-full bg-[#4F46E5]" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </Card>
+
+            {/* Rating Distribution */}
+            <Card>
+              <CardHeader title="Customer Rating Breakdown" subtitle="5-star to 1-star distribution" />
+              <div className="p-5 space-y-3">
+                {[5, 4, 3, 2, 1].map((star) => {
+                  const cnt = ratingDistribution[star] || 0;
+                  const maxCnt = Math.max(1, ...Object.values(ratingDistribution));
+                  const pct = Math.round((cnt / maxCnt) * 100);
+                  return (
+                    <div key={star} className="flex items-center gap-3 text-xs">
+                      <span className="w-12 font-bold text-amber-500">{star} ★</span>
+                      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                        <div className="h-full rounded-full bg-amber-400" style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="w-6 text-right font-semibold text-slate-700">{cnt}</span>
+                    </div>
+                  );
+                })}
               </div>
             </Card>
           </div>
@@ -618,8 +773,6 @@ export default function SellerDashboardPage() {
         </Card>
       )}
 
-      {activeTab === "profile" && <ProfilePanel />}
-
       {activeTab === "messages" && (
         <Card>
           <CardHeader title="Buyer Messages" subtitle="Respond to customer inquiries inside Seller Hub" />
@@ -682,8 +835,6 @@ export default function SellerDashboardPage() {
           </div>
         </Card>
       )}
-
-      {activeTab === "profile" && <ProfilePanel />}
 
       <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)} title="Create New Listing">
         <form noValidate onSubmit={handleCreateProduct} className="space-y-4">

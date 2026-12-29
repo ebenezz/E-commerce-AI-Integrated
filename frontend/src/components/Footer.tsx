@@ -44,10 +44,7 @@ function FooterContent() {
           <p className="text-xs font-bold uppercase tracking-wider text-slate-900">Account</p>
           <ul className="mt-3 space-y-2 text-xs text-slate-600">
             {user ? (
-              <>
-                <li><Link href="/profile" className="hover:text-[#5B21B6]">Profile &amp; Security</Link></li>
-                <li><Link href="/reviews" className="hover:text-[#5B21B6]">My Reviews</Link></li>
-              </>
+              <li><Link href="/reviews" className="hover:text-[#5B21B6]">My Reviews</Link></li>
             ) : (
               <li><Link href="/login" className="hover:text-[#5B21B6]">Sign In / Register</Link></li>
             )}
