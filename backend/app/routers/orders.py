@@ -27,6 +27,8 @@ class CheckoutRequest(BaseModel):
     items: list[CartItemIn] = Field(min_length=1)
     shipping_address: str = Field(min_length=5, max_length=300)
     payment_method: Literal["stripe", "chapa"] = "stripe"
+    phone_number: Optional[str] = Field(default=None, max_length=20)
+    chapa_wallet: Optional[str] = Field(default=None, max_length=30)
 
 
 class OrderStatusUpdate(BaseModel):
@@ -211,9 +213,15 @@ def create_checkout(
                 "return_url": f"{frontend_url}/checkout/success?order_id={order.id}&tx_ref={tx_ref}&provider=chapa",
                 "customization": {
                     "title": "ShopAI Checkout",
-                    "description": f"Order {order.id} payment",
+                    "description": (
+                        f"Order {order.id} via {payload.chapa_wallet}"
+                        if payload.chapa_wallet
+                        else f"Order {order.id} payment"
+                    ),
                 },
             }
+            if payload.phone_number and payload.phone_number.strip():
+                chapa_payload["phone_number"] = payload.phone_number.strip()
             try:
                 resp = httpx.post(
                     "https://api.chapa.co/v1/transaction/initialize",
