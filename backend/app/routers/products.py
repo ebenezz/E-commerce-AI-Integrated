@@ -1,6 +1,4 @@
-from pathlib import Path
 from typing import Annotated, Optional
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import func
@@ -10,11 +8,11 @@ from app.core.security import require_roles
 from app.db.database import get_db
 from app.db.models import Product, Review, User, UserRole
 from app.schemas.schemas import ProductCreate, ProductOut, ProductUpdate
+from app.services.storage_service import upload_image_bytes
 from models.predictor import ml_predictor
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
-UPLOADS_DIR = Path(__file__).resolve().parents[2] / "uploads"
 ALLOWED_IMAGE_TYPES = {
     "image/jpeg": ".jpg",
     "image/png": ".png",
@@ -25,25 +23,33 @@ ALLOWED_IMAGE_TYPES = {
 
 @router.post(
     "/upload-image",
-    responses={400: {"description": "Unsupported or oversized image"}},
+    responses={
+        400: {"description": "Unsupported or oversized image"},
+        502: {"description": "Storage upload failed"},
+    },
 )
 async def upload_product_image(
     request: Request,
     file: Annotated[UploadFile, File()],
     _: Annotated[User, Depends(require_roles(UserRole.SELLER, UserRole.ADMIN))],
 ):
-    ext = ALLOWED_IMAGE_TYPES.get(file.content_type or "")
+    content_type = file.content_type or ""
+    ext = ALLOWED_IMAGE_TYPES.get(content_type)
     if not ext:
         raise HTTPException(status_code=400, detail="Only JPG, PNG, WEBP, or GIF images are allowed")
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid4().hex}{ext}"
-    dest = UPLOADS_DIR / filename
     content = await file.read()
     if len(content) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image size must be under 5MB")
-    dest.write_bytes(content)
-    base = str(request.base_url).rstrip("/")
-    return {"image_url": f"{base}/uploads/{filename}"}
+    try:
+        image_url = await upload_image_bytes(
+            content=content,
+            content_type=content_type,
+            ext=ext,
+            fallback_base_url=str(request.base_url),
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    return {"image_url": image_url}
 
 
 def get_active_product_items(db: Session) -> list[tuple[int, str]]:

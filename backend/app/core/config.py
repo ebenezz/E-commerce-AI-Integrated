@@ -18,6 +18,9 @@ class Settings:
     STRIPE_WEBHOOK_SECRET: str = _clean_env("STRIPE_WEBHOOK_SECRET", "")
     GEMINI_API_KEY: str = _clean_env("GEMINI_API_KEY", "")
     FRONTEND_URL: str = _clean_env("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+    SUPABASE_URL: str = _clean_env("SUPABASE_URL", "").rstrip("/")
+    SUPABASE_SERVICE_ROLE_KEY: str = _clean_env("SUPABASE_SERVICE_ROLE_KEY", "")
+    SUPABASE_STORAGE_BUCKET: str = _clean_env("SUPABASE_STORAGE_BUCKET", "ecommerce-platform")
 
 
 @lru_cache
