@@ -233,10 +233,12 @@ def create_checkout(
                     timeout=15.0,
                 )
                 data = resp.json()
-                checkout_url = data.get("data", {}).get("checkout_url") if isinstance(data, dict) else None
-                if resp.status_code != 200 or data.get("status") != "success" or not checkout_url:
+                inner = data.get("data") if isinstance(data, dict) else None
+                checkout_url = inner.get("checkout_url") if isinstance(inner, dict) else None
+                if resp.status_code != 200 or not isinstance(data, dict) or data.get("status") != "success" or not checkout_url:
                     logger.warning("Chapa initialize failed (%s): %s", resp.status_code, data)
-                    raise ValueError(data.get("message", f"HTTP {resp.status_code}"))
+                    msg = data.get("message") if isinstance(data, dict) else None
+                    raise ValueError(msg or f"HTTP {resp.status_code}")
             except Exception as exc:
                 logger.warning("Chapa checkout error for order %s: %s", order.id, exc)
                 _rollback_order(order, payload.items, db)
@@ -324,8 +326,9 @@ def confirm_order_payment(
                         timeout=15.0,
                     )
                     data = resp.json()
-                    tx_status = data.get("data", {}).get("status") if isinstance(data, dict) else None
-                    if resp.status_code != 200 or data.get("status") != "success" or tx_status != "success":
+                    inner = data.get("data") if isinstance(data, dict) else None
+                    tx_status = inner.get("status") if isinstance(inner, dict) else None
+                    if resp.status_code != 200 or not isinstance(data, dict) or data.get("status") != "success" or tx_status != "success":
                         raise HTTPException(status_code=400, detail="Chapa payment not completed")
                 except HTTPException:
                     raise
