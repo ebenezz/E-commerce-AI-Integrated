@@ -18,7 +18,7 @@ export function Navbar() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
-    router.push(trimmed ? `/?q=${encodeURIComponent(trimmed)}` : "/");
+    router.push(trimmed ? `/marketplace?q=${encodeURIComponent(trimmed)}` : "/marketplace");
   };
 
   return (
@@ -34,6 +34,7 @@ export function Navbar() {
 
           <div className="hidden items-center gap-5 text-sm font-medium text-slate-600 lg:flex">
             <Link href="/" className="hover:text-[#5B21B6] transition">Home</Link>
+            <Link href="/marketplace" className="hover:text-[#5B21B6] transition">Marketplace</Link>
             <Link href="/orders" className="hover:text-[#5B21B6] transition">Orders</Link>
             <Link href="/messages" className="hover:text-[#5B21B6] transition">Messages</Link>
             {user?.role === "seller" && (

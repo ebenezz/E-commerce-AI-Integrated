@@ -28,7 +28,7 @@ function FooterContent() {
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-slate-900">Quick Links</p>
           <ul className="mt-3 space-y-2 text-xs text-slate-600">
-            <li><Link href="/" className="hover:text-[#5B21B6]">Marketplace</Link></li>
+            <li><Link href="/marketplace" className="hover:text-[#5B21B6]">Marketplace</Link></li>
             <li><Link href="/orders" className="hover:text-[#5B21B6]">Order Tracking</Link></li>
             <li><Link href="/messages" className="hover:text-[#5B21B6]">Buyer–Seller Chat</Link></li>
           </ul>
