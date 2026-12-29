@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { apiFetch, Order, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import {
@@ -32,6 +33,7 @@ const CATEGORIES = [
 ];
 
 export default function SellerDashboardPage() {
+  const router = useRouter();
   const { user, token, ready } = useApp();
   const [activeTab, setActiveTab] = useState("overview");
   const [products, setProducts] = useState<Product[]>([]);
@@ -70,6 +72,20 @@ export default function SellerDashboardPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [pendingOrderUpdate, setPendingOrderUpdate] = useState<{ order: Order; status: string } | null>(null);
+  const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
+
+  // Edit listing modal state
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCategory, setEditCategory] = useState("Electronics");
+  const [editCondition, setEditCondition] = useState<"new" | "like_new" | "good" | "fair">("new");
+  const [editBrandTier, setEditBrandTier] = useState<"budget" | "standard" | "premium">("standard");
+  const [editDescription, setEditDescription] = useState("");
+  const [editTags, setEditTags] = useState("");
+  const [editPrice, setEditPrice] = useState("");
+  const [editStock, setEditStock] = useState("0");
+  const [editImageUrl, setEditImageUrl] = useState("");
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (ready && user && token && (user.role === "seller" || user.role === "admin")) {
@@ -177,6 +193,61 @@ export default function SellerDashboardPage() {
     setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
   };
 
+  const openEditProduct = (p: Product) => {
+    setEditingProduct(p);
+    setEditTitle(p.title);
+    setEditCategory(p.category);
+    setEditCondition(p.condition);
+    setEditBrandTier(p.brand_tier);
+    setEditDescription(p.description);
+    setEditTags(p.tags);
+    setEditPrice(String(p.price));
+    setEditStock(String(p.stock));
+    setEditImageUrl(p.image_url || "");
+    setEditErrors({});
+  };
+
+  const handleSaveEditProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !editingProduct) return;
+    const errs: Record<string, string> = {};
+    if (editTitle.trim().length < 2) errs.title = "Title must be at least 2 characters.";
+    if (editDescription.trim().length < 5) errs.description = "Description must be at least 5 characters.";
+    if (!editPrice || Number(editPrice) <= 0) errs.price = "Enter a valid price greater than 0.";
+    if (editStock === "" || Number(editStock) < 0) errs.stock = "Stock cannot be negative.";
+    setEditErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setSaving(true);
+    try {
+      const updated = await apiFetch<Product>(
+        `/api/products/${editingProduct.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            title: editTitle.trim(),
+            description: editDescription.trim(),
+            category: editCategory,
+            condition: editCondition,
+            brand_tier: editBrandTier,
+            price: Number(editPrice),
+            stock: Number(editStock),
+            image_url: editImageUrl.trim() || null,
+            tags: editTags.trim(),
+          }),
+        },
+        token
+      );
+      setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      setEditingProduct(null);
+      setMsg(`Updated "${updated.title}".`);
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "Failed to update listing");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const filteredProducts = useMemo(() => {
     const q = listingSearch.trim().toLowerCase();
     return products.filter((p) => {
@@ -252,6 +323,7 @@ export default function SellerDashboardPage() {
       render: (o) => (
         <ActionMenu
           items={[
+            { label: "View Details", onClick: () => setViewingOrder(o) },
             { label: "Mark Confirmed", onClick: () => setPendingOrderUpdate({ order: o, status: "confirmed" }) },
             { label: "Mark Shipped", onClick: () => setPendingOrderUpdate({ order: o, status: "shipped" }) },
             { label: "Mark Delivered", onClick: () => setPendingOrderUpdate({ order: o, status: "delivered" }) },
@@ -287,6 +359,18 @@ export default function SellerDashboardPage() {
         ),
     },
     { key: "stock", header: "Stock", render: (p) => <span>{p.stock} left</span> },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (p) => (
+        <ActionMenu
+          items={[
+            { label: "View Listing", onClick: () => router.push(`/products/${p.id}`) },
+            { label: "Edit Listing", onClick: () => openEditProduct(p) },
+          ]}
+        />
+      ),
+    },
   ];
 
   const totalSales = orders.reduce((acc, o) => acc + o.total_amount, 0);
@@ -638,6 +722,153 @@ export default function SellerDashboardPage() {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Edit Listing Modal */}
+      <Modal open={Boolean(editingProduct)} onClose={() => setEditingProduct(null)} title="Edit Listing">
+        <form noValidate onSubmit={handleSaveEditProduct} className="space-y-4">
+          <Input
+            label="Product Title"
+            type="text"
+            value={editTitle}
+            error={editErrors.title}
+            onChange={(e) => setEditTitle(e.target.value)}
+          />
+
+          <div className="grid grid-cols-3 gap-3">
+            <Dropdown
+              label="Category"
+              fullWidth
+              value={editCategory}
+              onChange={setEditCategory}
+              options={CATEGORIES.map((c) => ({ label: c, value: c }))}
+            />
+            <Dropdown
+              label="Condition"
+              fullWidth
+              value={editCondition}
+              onChange={(v) => setEditCondition(v as "new" | "like_new" | "good" | "fair")}
+              options={[
+                { label: "New", value: "new" },
+                { label: "Like New", value: "like_new" },
+                { label: "Good", value: "good" },
+                { label: "Fair", value: "fair" },
+              ]}
+            />
+            <Dropdown
+              label="Brand Tier"
+              fullWidth
+              value={editBrandTier}
+              onChange={(v) => setEditBrandTier(v as "budget" | "standard" | "premium")}
+              options={[
+                { label: "Budget", value: "budget" },
+                { label: "Standard", value: "standard" },
+                { label: "Premium", value: "premium" },
+              ]}
+            />
+          </div>
+
+          <Textarea
+            label="Description"
+            rows={3}
+            value={editDescription}
+            error={editErrors.description}
+            onChange={(e) => setEditDescription(e.target.value)}
+          />
+
+          <div className="grid grid-cols-3 gap-3">
+            <Input
+              label="Price ($)"
+              type="number"
+              step="0.01"
+              value={editPrice}
+              error={editErrors.price}
+              onChange={(e) => setEditPrice(e.target.value)}
+            />
+            <Input
+              label="Stock"
+              type="number"
+              value={editStock}
+              error={editErrors.stock}
+              onChange={(e) => setEditStock(e.target.value)}
+            />
+            <Input
+              label="Tags"
+              type="text"
+              value={editTags}
+              onChange={(e) => setEditTags(e.target.value)}
+            />
+          </div>
+
+          <Input
+            label="Image URL"
+            type="url"
+            value={editImageUrl}
+            onChange={(e) => setEditImageUrl(e.target.value)}
+          />
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setEditingProduct(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Order Details Modal */}
+      <Modal
+        open={Boolean(viewingOrder)}
+        onClose={() => setViewingOrder(null)}
+        title={`Order #${viewingOrder?.id || ""} Details`}
+      >
+        {viewingOrder && (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
+              <div>
+                <p className="text-slate-500">Status</p>
+                <p className="font-bold uppercase text-[#5B21B6]">{viewingOrder.status}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Payment</p>
+                <p className="font-bold capitalize text-emerald-700">{viewingOrder.payment_status}</p>
+              </div>
+              <div className="col-span-2">
+                <p className="text-slate-500">Shipping Address</p>
+                <p className="font-semibold text-slate-900">{viewingOrder.shipping_address}</p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Items</p>
+              {viewingOrder.items.map((item) => (
+                <div key={item.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {item.image_url && (
+                      <img src={item.image_url} alt={item.product_title} className="h-10 w-10 rounded-lg object-cover" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-slate-900">{item.product_title}</p>
+                      <p className="text-xs text-slate-500">
+                        {item.quantity} × ${item.unit_price.toFixed(2)}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-bold text-slate-900">
+                    ${(item.quantity * item.unit_price).toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+              <span className="font-semibold text-slate-600">Total</span>
+              <span className="text-lg font-extrabold text-slate-900">${viewingOrder.total_amount.toFixed(2)}</span>
+            </div>
+          </div>
+        )}
       </Modal>
     </DashboardShell>
   );
