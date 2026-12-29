@@ -1,7 +1,9 @@
 import json
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
+import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+import httpx
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 import stripe
@@ -22,6 +24,7 @@ class CartItemIn(BaseModel):
 class CheckoutRequest(BaseModel):
     items: list[CartItemIn] = Field(min_length=1)
     shipping_address: str = Field(min_length=5, max_length=300)
+    payment_method: Literal["stripe", "chapa"] = "stripe"
 
 
 class OrderStatusUpdate(BaseModel):
@@ -190,6 +193,56 @@ def create_checkout(
     )
     frontend_url = _normalize_frontend_url(settings.FRONTEND_URL)
 
+    if payload.payment_method == "chapa":
+        tx_ref = f"shopai-order-{order.id}-{uuid.uuid4().hex[:8]}"
+        if settings.CHAPA_SECRET_KEY:
+            name_parts = (current_user.full_name or "ShopAI Customer").strip().split(None, 1)
+            first_name = name_parts[0]
+            last_name = name_parts[1] if len(name_parts) > 1 else "Customer"
+            chapa_payload = {
+                "amount": f"{order.total_amount:.2f}",
+                "currency": settings.CHAPA_CURRENCY or "ETB",
+                "email": current_user.email,
+                "first_name": first_name,
+                "last_name": last_name,
+                "tx_ref": tx_ref,
+                "return_url": f"{frontend_url}/checkout/success?order_id={order.id}&tx_ref={tx_ref}&provider=chapa",
+                "customization": {
+                    "title": f"ShopAI Order #{order.id}",
+                    "description": "ShopAI Marketplace Checkout",
+                },
+            }
+            try:
+                resp = httpx.post(
+                    "https://api.chapa.co/v1/transaction/initialize",
+                    headers={
+                        "Authorization": f"Bearer {settings.CHAPA_SECRET_KEY}",
+                        "Content-Type": "application/json",
+                    },
+                    json=chapa_payload,
+                    timeout=15.0,
+                )
+                data = resp.json()
+                checkout_url = data.get("data", {}).get("checkout_url") if isinstance(data, dict) else None
+                if resp.status_code != 200 or data.get("status") != "success" or not checkout_url:
+                    raise ValueError(data.get("message", f"HTTP {resp.status_code}"))
+            except Exception as exc:
+                _rollback_order(order, payload.items, db)
+                raise HTTPException(status_code=502, detail=f"Chapa checkout error: {str(exc)}")
+
+            setattr(order, "stripe_session_id", tx_ref)
+            db.commit()
+            return {"checkout_url": checkout_url, "order_id": order.id, "mode": "chapa"}
+
+        demo_tx_ref = f"chapa_demo_{order.id}"
+        setattr(order, "stripe_session_id", demo_tx_ref)
+        db.commit()
+        return {
+            "checkout_url": f"{frontend_url}/checkout/success?order_id={order.id}&tx_ref={demo_tx_ref}&provider=chapa&demo=true",
+            "order_id": order.id,
+            "mode": "chapa_demo",
+        }
+
     if settings.STRIPE_SECRET_KEY and settings.STRIPE_SECRET_KEY.startswith("sk_"):
         stripe.api_key = settings.STRIPE_SECRET_KEY
         try:
@@ -232,6 +285,8 @@ def confirm_order_payment(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
     session_id: Optional[str] = None,
+    tx_ref: Optional[str] = None,
+    provider: Optional[str] = None,
 ):
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
@@ -241,16 +296,40 @@ def confirm_order_payment(
 
     if order.payment_status != "paid":
         settings = get_settings()
-        is_live_stripe = (
-            settings.STRIPE_SECRET_KEY.startswith("sk_")
-            and session_id is not None
-            and not session_id.startswith("cs_test_demo_")
-        )
-        if is_live_stripe and session_id:
-            stripe.api_key = settings.STRIPE_SECRET_KEY
-            session = stripe.checkout.Session.retrieve(session_id)
-            if session.payment_status != "paid":
-                raise HTTPException(status_code=400, detail="Stripe payment not completed")
+        is_chapa = provider == "chapa" or (tx_ref is not None)
+        if is_chapa:
+            ref = tx_ref or order.stripe_session_id
+            is_live_chapa = (
+                bool(settings.CHAPA_SECRET_KEY)
+                and ref is not None
+                and not ref.startswith("chapa_demo_")
+            )
+            if is_live_chapa and ref:
+                try:
+                    resp = httpx.get(
+                        f"https://api.chapa.co/v1/transaction/verify/{ref}",
+                        headers={"Authorization": f"Bearer {settings.CHAPA_SECRET_KEY}"},
+                        timeout=15.0,
+                    )
+                    data = resp.json()
+                    tx_status = data.get("data", {}).get("status") if isinstance(data, dict) else None
+                    if resp.status_code != 200 or data.get("status") != "success" or tx_status != "success":
+                        raise HTTPException(status_code=400, detail="Chapa payment not completed")
+                except HTTPException:
+                    raise
+                except Exception as exc:
+                    raise HTTPException(status_code=502, detail=f"Chapa verification error: {str(exc)}")
+        else:
+            is_live_stripe = (
+                settings.STRIPE_SECRET_KEY.startswith("sk_")
+                and session_id is not None
+                and not session_id.startswith("cs_test_demo_")
+            )
+            if is_live_stripe and session_id:
+                stripe.api_key = settings.STRIPE_SECRET_KEY
+                session = stripe.checkout.Session.retrieve(session_id)
+                if session.payment_status != "paid":
+                    raise HTTPException(status_code=400, detail="Stripe payment not completed")
 
         _mark_order_paid(order, db)
 

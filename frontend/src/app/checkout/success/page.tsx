@@ -10,6 +10,8 @@ function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get("order_id");
   const sessionId = searchParams.get("session_id");
+  const txRef = searchParams.get("tx_ref");
+  const provider = searchParams.get("provider");
   const { token, ready, clearCart, refreshNotifications } = useApp();
 
   const [order, setOrder] = useState<Order | null>(null);
@@ -17,8 +19,13 @@ function CheckoutSuccessContent() {
 
   useEffect(() => {
     if (!ready || !token || !orderId) return;
+    const qs = new URLSearchParams();
+    if (sessionId) qs.set("session_id", sessionId);
+    if (txRef) qs.set("tx_ref", txRef);
+    if (provider) qs.set("provider", provider);
+    const queryStr = qs.toString();
     apiFetch<Order>(
-      `/api/orders/${orderId}/confirm${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`,
+      `/api/orders/${orderId}/confirm${queryStr ? `?${queryStr}` : ""}`,
       { method: "POST" },
       token
     )
@@ -29,7 +36,7 @@ function CheckoutSuccessContent() {
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not confirm order"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, token, orderId, sessionId]);
+  }, [ready, token, orderId, sessionId, txRef, provider]);
 
   if (error) {
     return (
@@ -50,7 +57,7 @@ function CheckoutSuccessContent() {
         <p className="mt-2 text-sm text-slate-600">
           {order
             ? `Order #${order.id} ($${order.total_amount.toFixed(2)}) is confirmed and being prepared.`
-            : "Confirming your Stripe payment..."}
+            : `Confirming your ${provider === "chapa" ? "Chapa" : "Stripe"} payment...`}
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link

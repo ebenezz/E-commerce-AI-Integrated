@@ -12,6 +12,7 @@ export default function CartPage() {
   const router = useRouter();
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"stripe" | "chapa">("chapa");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -54,6 +55,7 @@ export default function CartPage() {
           body: JSON.stringify({
             items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity })),
             shipping_address: address.trim(),
+            payment_method: paymentMethod,
           }),
         },
         token
@@ -152,10 +154,44 @@ export default function CartPage() {
             placeholder="Street, City, Country"
           />
 
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Payment Method
+            </span>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("chapa")}
+                className={`rounded-xl border p-3 text-left transition ${
+                  paymentMethod === "chapa"
+                    ? "border-[#5B21B6] bg-violet-50/70 ring-1 ring-[#5B21B6]"
+                    : "border-slate-200 bg-white hover:border-slate-300"
+                }`}
+              >
+                <p className="text-sm font-bold text-slate-900">Chapa</p>
+                <p className="text-[11px] text-slate-500">Telebirr, CBE Birr, Cards</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("stripe")}
+                className={`rounded-xl border p-3 text-left transition ${
+                  paymentMethod === "stripe"
+                    ? "border-[#5B21B6] bg-violet-50/70 ring-1 ring-[#5B21B6]"
+                    : "border-slate-200 bg-white hover:border-slate-300"
+                }`}
+              >
+                <p className="text-sm font-bold text-slate-900">Stripe</p>
+                <p className="text-[11px] text-slate-500">International Cards</p>
+              </button>
+            </div>
+          </div>
+
           {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
 
           <Button type="submit" fullWidth size="lg" disabled={loading}>
-            {loading ? "Redirecting to Stripe..." : "Proceed to Stripe Checkout →"}
+            {loading
+              ? `Redirecting to ${paymentMethod === "chapa" ? "Chapa" : "Stripe"}...`
+              : `Proceed to ${paymentMethod === "chapa" ? "Chapa" : "Stripe"} Checkout →`}
           </Button>
         </form>
       </div>

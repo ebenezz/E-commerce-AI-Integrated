@@ -16,6 +16,8 @@ class Settings:
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(_clean_env("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
     STRIPE_SECRET_KEY: str = _clean_env("STRIPE_SECRET_KEY", "")
     STRIPE_WEBHOOK_SECRET: str = _clean_env("STRIPE_WEBHOOK_SECRET", "")
+    CHAPA_SECRET_KEY: str = _clean_env("CHAPA_SECRET_KEY", "")
+    CHAPA_CURRENCY: str = _clean_env("CHAPA_CURRENCY", "ETB")
     GEMINI_API_KEY: str = _clean_env("GEMINI_API_KEY", "")
     FRONTEND_URL: str = _clean_env("FRONTEND_URL", "http://localhost:3000").rstrip("/")
     SUPABASE_URL: str = _clean_env("SUPABASE_URL", "").rstrip("/")
