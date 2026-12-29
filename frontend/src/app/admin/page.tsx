@@ -15,9 +15,11 @@ import {
   Pagination,
   SearchIcon,
   SparklesIcon,
+  StarRating,
   StatCard,
   Table,
   TableColumn,
+  Textarea,
 } from "@/components/ui";
 
 interface AdminInsights {
@@ -33,6 +35,19 @@ interface AdminInsights {
 interface AdminAnalytics {
   users_by_role: { buyer: number; seller: number; admin: number };
   user_signups: { date: string; count: number; cumulative: number }[];
+  orders_by_status: Record<string, number>;
+  categories_breakdown: { category: string; count: number; revenue: number }[];
+}
+
+interface AdminReview {
+  id: number;
+  product_id: number;
+  product_title: string;
+  seller_name: string;
+  buyer_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
 }
 
 const PAGE_SIZE = 8;
@@ -188,6 +203,7 @@ export default function AdminDashboardPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [reviews, setReviews] = useState<AdminReview[]>([]);
   const [loading, setLoading] = useState(true);
 
   // User Management filters & pagination
@@ -206,6 +222,23 @@ export default function AdminDashboardPage() {
   const [orderSearch, setOrderSearch] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("all");
   const [orderPage, setOrderPage] = useState(1);
+
+  // Reviews filters & pagination
+  const [revSearch, setRevSearch] = useState("");
+  const [revStar, setRevStar] = useState("all");
+  const [revPage, setRevPage] = useState(1);
+
+  // Broadcast form
+  const [bcTarget, setBcTarget] = useState("all");
+  const [bcUserId, setBcUserId] = useState("");
+  const [bcTitle, setBcTitle] = useState("");
+  const [bcBody, setBcBody] = useState("");
+  const [bcErrors, setBcErrors] = useState<Record<string, string>>({});
+  const [sendingBc, setSendingBc] = useState(false);
+
+  // Delete modals
+  const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+  const [deletingReview, setDeletingReview] = useState<AdminReview | null>(null);
 
   // Create User Modal
   const [showCreateUser, setShowCreateUser] = useState(false);
@@ -239,13 +272,15 @@ export default function AdminDashboardPage() {
       apiFetch<User[]>("/api/admin/users", {}, token).catch(() => []),
       apiFetch<Product[]>("/api/admin/products", {}, token).catch(() => []),
       apiFetch<Order[]>("/api/orders", {}, token).catch(() => []),
+      apiFetch<AdminReview[]>("/api/admin/reviews", {}, token).catch(() => []),
     ])
-      .then(([ins, ana, u, p, o]) => {
+      .then(([ins, ana, u, p, o, r]) => {
         setInsights(ins);
         setAnalytics(ana);
         setUsers(u);
         setProducts(p);
         setOrders(o);
+        setReviews(r);
       })
       .finally(() => setLoading(false));
   }, [ready, user, token]);
@@ -291,6 +326,23 @@ export default function AdminDashboardPage() {
     });
   }, [orders, orderSearch, orderStatusFilter]);
 
+  const filteredReviews = useMemo(() => {
+    const q = revSearch.trim().toLowerCase();
+    return reviews.filter((r) => {
+      if (revStar !== "all" && r.rating !== Number(revStar)) return false;
+      if (
+        q &&
+        !r.product_title.toLowerCase().includes(q) &&
+        !r.buyer_name.toLowerCase().includes(q) &&
+        !r.seller_name.toLowerCase().includes(q) &&
+        !r.comment.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [reviews, revSearch, revStar]);
+
   const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
   const pagedUsers = filteredUsers.slice((userPage - 1) * PAGE_SIZE, userPage * PAGE_SIZE);
 
@@ -299,6 +351,9 @@ export default function AdminDashboardPage() {
 
   const totalOrderPages = Math.max(1, Math.ceil(filteredOrders.length / PAGE_SIZE));
   const pagedOrders = filteredOrders.slice((orderPage - 1) * PAGE_SIZE, orderPage * PAGE_SIZE);
+
+  const totalRevPages = Math.max(1, Math.ceil(filteredReviews.length / PAGE_SIZE));
+  const pagedReviews = filteredReviews.slice((revPage - 1) * PAGE_SIZE, revPage * PAGE_SIZE);
 
   const toggleUser = async (id: number) => {
     if (!token) return;
@@ -398,6 +453,55 @@ export default function AdminDashboardPage() {
     if (!token) return;
     const updated = await apiFetch<Product>(`/api/admin/products/${id}/toggle`, { method: "PATCH" }, token);
     setProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
+  };
+
+  const handleConfirmDeleteProduct = async () => {
+    if (!token || !deletingProduct) return;
+    await apiFetch(`/api/admin/products/${deletingProduct.id}`, { method: "DELETE" }, token);
+    setProducts((prev) => prev.filter((p) => p.id !== deletingProduct.id));
+    setFeedback(`Deleted listing "${deletingProduct.title}".`);
+    setDeletingProduct(null);
+  };
+
+  const handleConfirmDeleteReview = async () => {
+    if (!token || !deletingReview) return;
+    await apiFetch(`/api/admin/reviews/${deletingReview.id}`, { method: "DELETE" }, token);
+    setReviews((prev) => prev.filter((r) => r.id !== deletingReview.id));
+    setFeedback(`Deleted review #${deletingReview.id}.`);
+    setDeletingReview(null);
+  };
+
+  const handleSendBroadcast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    const errs: Record<string, string> = {};
+    if (bcTitle.trim().length < 2) errs.title = "Title must be at least 2 characters.";
+    if (bcBody.trim().length < 3) errs.body = "Message must be at least 3 characters.";
+    if (bcTarget === "user" && !bcUserId) errs.userId = "Select a target user.";
+    setBcErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setSendingBc(true);
+    try {
+      const res = await apiFetch<{ sent_count: number }>(
+        "/api/admin/notifications/broadcast",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            target: bcTarget,
+            user_id: bcTarget === "user" ? Number(bcUserId) : null,
+            title: bcTitle.trim(),
+            body: bcBody.trim(),
+          }),
+        },
+        token
+      );
+      setBcTitle("");
+      setBcBody("");
+      setFeedback(`Notification sent to ${res.sent_count} user(s).`);
+    } finally {
+      setSendingBc(false);
+    }
   };
 
   const handleOrderStatus = async (orderId: number, status: string) => {
@@ -512,15 +616,20 @@ export default function AdminDashboardPage() {
     { key: "price", header: "Price", render: (p) => <span className="font-bold">${p.price.toFixed(2)}</span> },
     {
       key: "status",
-      header: "Visibility",
+      header: "Actions",
       render: (p) => (
-        <Button
-          size="sm"
-          variant={p.is_active ? "outline" : "danger"}
-          onClick={() => toggleProduct(p.id)}
-        >
-          {p.is_active ? "Visible" : "Hidden"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            size="sm"
+            variant={p.is_active ? "outline" : "secondary"}
+            onClick={() => toggleProduct(p.id)}
+          >
+            {p.is_active ? "Visible" : "Hidden"}
+          </Button>
+          <Button size="sm" variant="danger" onClick={() => setDeletingProduct(p)}>
+            Delete
+          </Button>
+        </div>
       ),
     },
   ];
@@ -569,6 +678,8 @@ export default function AdminDashboardPage() {
         { id: "users", label: "User Management", badge: users.length },
         { id: "products", label: "Listings Moderation", badge: products.length },
         { id: "orders", label: "All Orders", badge: orders.length },
+        { id: "reviews", label: "Reviews Moderation", badge: reviews.length },
+        { id: "broadcast", label: "Broadcast Notifications" },
       ]}
       headerAction={
         <div className="flex items-center gap-2">
@@ -604,27 +715,75 @@ export default function AdminDashboardPage() {
           )}
 
           {analytics && (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Card>
-                <CardHeader
-                  title="Total User Subscriptions"
-                  subtitle="Cumulative user signups from database"
-                />
-                <div className="p-5">
-                  <UserSignupsChart data={analytics.user_signups} />
-                </div>
-              </Card>
+            <>
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <Card>
+                  <CardHeader
+                    title="Total User Subscriptions"
+                    subtitle="Cumulative user signups from database"
+                  />
+                  <div className="p-5">
+                    <UserSignupsChart data={analytics.user_signups} />
+                  </div>
+                </Card>
 
-              <Card>
-                <CardHeader
-                  title="Users by Role"
-                  subtitle="Customers vs Sellers distribution"
-                />
-                <div className="p-5">
-                  <UsersByRoleChart roles={analytics.users_by_role} />
-                </div>
-              </Card>
-            </div>
+                <Card>
+                  <CardHeader
+                    title="Users by Role"
+                    subtitle="Customers vs Sellers distribution"
+                  />
+                  <div className="p-5">
+                    <UsersByRoleChart roles={analytics.users_by_role} />
+                  </div>
+                </Card>
+              </div>
+
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <Card>
+                  <CardHeader title="Orders by Status" subtitle="Live breakdown from orders table" />
+                  <div className="p-5 space-y-3">
+                    {Object.entries(analytics.orders_by_status).map(([st, cnt]) => {
+                      const maxOrders = Math.max(1, ...Object.values(analytics.orders_by_status));
+                      const pct = Math.round((cnt / maxOrders) * 100);
+                      return (
+                        <div key={st} className="space-y-1 text-xs">
+                          <div className="flex justify-between font-semibold">
+                            <span className="capitalize text-slate-700">{st}</span>
+                            <span className="text-slate-900">{cnt}</span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-full rounded-full bg-[#5B21B6]" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+
+                <Card>
+                  <CardHeader title="Top Categories" subtitle="Listings & revenue by category" />
+                  <div className="p-5 space-y-3">
+                    {analytics.categories_breakdown.map((cat) => {
+                      const maxCnt = Math.max(1, ...analytics.categories_breakdown.map((c) => c.count));
+                      const pct = Math.round((cat.count / maxCnt) * 100);
+                      return (
+                        <div key={cat.category} className="space-y-1 text-xs">
+                          <div className="flex justify-between font-semibold">
+                            <span className="text-slate-700">{cat.category}</span>
+                            <span className="text-slate-900">
+                              {cat.count} items • ${cat.revenue.toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-full rounded-full bg-[#4F46E5]" style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card>
+              </div>
+            </>
           )}
 
           {insights && (
@@ -788,6 +947,143 @@ export default function AdminDashboardPage() {
         </Card>
       )}
 
+      {activeTab === "reviews" && (
+        <Card>
+          <CardHeader title={`Reviews Moderation (${filteredReviews.length})`} subtitle="Inspect and remove spam or abusive reviews" />
+          <div className="p-4 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 max-w-sm">
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={revSearch}
+                  onChange={(e) => {
+                    setRevSearch(e.target.value);
+                    setRevPage(1);
+                  }}
+                  placeholder="Search product, buyer, seller, or comment..."
+                  className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <Dropdown
+                value={revStar}
+                onChange={(v) => {
+                  setRevStar(v);
+                  setRevPage(1);
+                }}
+                options={[
+                  { label: "All Ratings", value: "all" },
+                  { label: "5 Stars", value: "5" },
+                  { label: "4 Stars", value: "4" },
+                  { label: "3 Stars", value: "3" },
+                  { label: "2 Stars", value: "2" },
+                  { label: "1 Star", value: "1" },
+                ]}
+              />
+            </div>
+
+            <Table
+              columns={[
+                {
+                  key: "product",
+                  header: "Product & Seller",
+                  render: (r) => (
+                    <div>
+                      <p className="font-semibold text-slate-900">{r.product_title}</p>
+                      <p className="text-xs text-slate-500">Seller: {r.seller_name}</p>
+                    </div>
+                  ),
+                },
+                {
+                  key: "buyer",
+                  header: "Reviewer",
+                  render: (r) => (
+                    <div>
+                      <p className="text-xs font-semibold text-slate-900">{r.buyer_name}</p>
+                      <StarRating value={r.rating} size="sm" />
+                    </div>
+                  ),
+                },
+                {
+                  key: "comment",
+                  header: "Comment",
+                  render: (r) => (
+                    <span className="text-xs text-slate-600">{r.comment || "Rating only"}</span>
+                  ),
+                },
+                {
+                  key: "action",
+                  header: "Action",
+                  render: (r) => (
+                    <Button size="sm" variant="danger" onClick={() => setDeletingReview(r)}>
+                      Delete
+                    </Button>
+                  ),
+                },
+              ]}
+              data={pagedReviews}
+              keyExtractor={(r) => r.id}
+              emptyText="No matching reviews."
+            />
+            <Pagination page={revPage} totalPages={totalRevPages} onPageChange={setRevPage} />
+          </div>
+        </Card>
+      )}
+
+      {activeTab === "broadcast" && (
+        <Card className="max-w-2xl">
+          <CardHeader title="Broadcast Notifications" subtitle="Send real in-app notifications saved to the database" />
+          <form noValidate onSubmit={handleSendBroadcast} className="p-6 space-y-4">
+            <Dropdown
+              label="Target Audience"
+              fullWidth
+              value={bcTarget}
+              onChange={setBcTarget}
+              options={[
+                { label: "All Active Users", value: "all" },
+                { label: "All Buyers (Customers)", value: "buyers" },
+                { label: "All Sellers (Vendors)", value: "sellers" },
+                { label: "Specific User", value: "user" },
+              ]}
+            />
+            {bcTarget === "user" && (
+              <div>
+                <Dropdown
+                  label="Select User"
+                  fullWidth
+                  value={bcUserId}
+                  onChange={setBcUserId}
+                  placeholder="Choose a user..."
+                  options={users.map((u) => ({
+                    label: `${u.full_name} (${u.email})`,
+                    value: String(u.id),
+                  }))}
+                />
+                {bcErrors.userId && <p className="mt-1 text-[11px] font-medium text-rose-600">{bcErrors.userId}</p>}
+              </div>
+            )}
+            <Input
+              label="Notification Title"
+              value={bcTitle}
+              error={bcErrors.title}
+              onChange={(e) => setBcTitle(e.target.value)}
+              placeholder="e.g. Weekend Flash Deals Live!"
+            />
+            <Textarea
+              label="Message"
+              rows={3}
+              value={bcBody}
+              error={bcErrors.body}
+              onChange={(e) => setBcBody(e.target.value)}
+              placeholder="Write your announcement..."
+            />
+            <Button type="submit" disabled={sendingBc}>
+              {sendingBc ? "Sending..." : "Send Notification"}
+            </Button>
+          </form>
+        </Card>
+      )}
+
       {/* Create User Modal */}
       <Modal open={showCreateUser} onClose={() => setShowCreateUser(false)} title="Create New User">
         <form noValidate onSubmit={handleCreateUser} className="space-y-4">
@@ -899,6 +1195,39 @@ export default function AdminDashboardPage() {
             </Button>
             <Button type="button" variant="danger" onClick={handleConfirmDeleteUser}>
               Delete User
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(deletingProduct)} onClose={() => setDeletingProduct(null)} title="Delete Listing" maxWidth="max-w-md">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Permanently delete <span className="font-bold text-slate-900">{deletingProduct?.title}</span>?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDeletingProduct(null)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="danger" onClick={handleConfirmDeleteProduct}>
+              Delete Listing
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(deletingReview)} onClose={() => setDeletingReview(null)} title="Delete Review" maxWidth="max-w-md">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Permanently remove review by <span className="font-bold text-slate-900">{deletingReview?.buyer_name}</span> on{" "}
+            <span className="font-semibold">{deletingReview?.product_title}</span>?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDeletingReview(null)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="danger" onClick={handleConfirmDeleteReview}>
+              Delete Review
             </Button>
           </div>
         </div>

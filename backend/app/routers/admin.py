@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, require_roles
 from app.db.database import get_db
-from app.db.models import Notification, Order, Product, User, UserRole
+from app.db.models import Notification, Order, OrderItem, Product, Review, User, UserRole
 from app.routers.products import get_active_product_items, serialize_product
 from app.schemas.schemas import ProductOut, UserOut
 from models.predictor import ml_predictor
@@ -182,6 +182,24 @@ def delete_user(
     return {"ok": True}
 
 
+class AdminBroadcastIn(BaseModel):
+    target: str = Field(pattern="^(all|buyers|sellers|user)$")
+    user_id: Optional[int] = None
+    title: str = Field(min_length=2, max_length=150)
+    body: str = Field(min_length=3, max_length=400)
+
+
+class AdminReviewOut(BaseModel):
+    id: int
+    product_id: int
+    product_title: str
+    seller_name: str
+    buyer_name: str
+    rating: int
+    comment: str
+    created_at: str
+
+
 @router.get("/analytics")
 def get_admin_analytics(
     _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
@@ -206,9 +224,35 @@ def get_admin_analytics(
         cumulative += cnt
         user_signups.append({"date": str(day), "count": cnt, "cumulative": cumulative})
 
+    order_status_rows = db.query(Order.status, func.count(Order.id)).group_by(Order.status).all()
+    orders_by_status = {"pending": 0, "confirmed": 0, "shipped": 0, "delivered": 0, "cancelled": 0}
+    for st, count in order_status_rows:
+        key = st.value if hasattr(st, "value") else str(st)
+        orders_by_status[key] = int(count)
+
+    cat_count_rows = (
+        db.query(Product.category, func.count(Product.id))
+        .group_by(Product.category)
+        .order_by(func.count(Product.id).desc())
+        .all()
+    )
+    cat_rev_rows = (
+        db.query(Product.category, func.coalesce(func.sum(OrderItem.unit_price * OrderItem.quantity), 0.0))
+        .join(OrderItem, OrderItem.product_id == Product.id)
+        .group_by(Product.category)
+        .all()
+    )
+    rev_map = {str(c): round(float(r), 2) for c, r in cat_rev_rows}
+    categories_breakdown = [
+        {"category": str(c), "count": int(cnt), "revenue": rev_map.get(str(c), 0.0)}
+        for c, cnt in cat_count_rows
+    ]
+
     return {
         "users_by_role": users_by_role,
         "user_signups": user_signups,
+        "orders_by_status": orders_by_status,
+        "categories_breakdown": categories_breakdown,
     }
 
 
@@ -239,3 +283,92 @@ def toggle_product_active(
     db.refresh(product)
     ml_predictor.refresh_recommender(get_active_product_items(db))
     return serialize_product(product, db)
+
+
+@router.delete(
+    "/products/{product_id}",
+    responses={404: {"description": "Product not found"}},
+)
+def delete_product(
+    product_id: int,
+    _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    db.delete(product)
+    db.commit()
+    ml_predictor.refresh_recommender(get_active_product_items(db))
+    return {"ok": True}
+
+
+@router.get("/reviews", response_model=list[AdminReviewOut])
+def list_all_reviews(
+    _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    reviews = db.query(Review).order_by(Review.created_at.desc()).all()
+    return [
+        AdminReviewOut(
+            id=r.id,
+            product_id=r.product_id,
+            product_title=r.product.title if r.product else f"Product #{r.product_id}",
+            seller_name=(
+                (r.product.seller.store_name or r.product.seller.full_name)
+                if r.product and r.product.seller
+                else "Seller"
+            ),
+            buyer_name=r.buyer.full_name if r.buyer else "Buyer",
+            rating=r.rating,
+            comment=r.comment,
+            created_at=r.created_at.isoformat(),
+        )
+        for r in reviews
+    ]
+
+
+@router.delete(
+    "/reviews/{review_id}",
+    responses={404: {"description": "Review not found"}},
+)
+def delete_review(
+    review_id: int,
+    _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    review = db.query(Review).filter(Review.id == review_id).first()
+    if not review:
+        raise HTTPException(status_code=404, detail="Review not found")
+    db.delete(review)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post(
+    "/notifications/broadcast",
+    responses={400: {"description": "User ID required for user target"}, 404: {"description": "Target user not found"}},
+)
+def broadcast_notification(
+    payload: AdminBroadcastIn,
+    _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    if payload.target == "user":
+        if not payload.user_id:
+            raise HTTPException(status_code=400, detail="user_id is required when target is 'user'")
+        target_user = db.query(User).filter(User.id == payload.user_id).first()
+        if not target_user:
+            raise HTTPException(status_code=404, detail="Target user not found")
+        recipients = [target_user]
+    elif payload.target == "buyers":
+        recipients = db.query(User).filter(User.role == UserRole.BUYER, User.is_active == True).all()  # noqa: E712
+    elif payload.target == "sellers":
+        recipients = db.query(User).filter(User.role == UserRole.SELLER, User.is_active == True).all()  # noqa: E712
+    else:
+        recipients = db.query(User).filter(User.is_active == True).all()  # noqa: E712
+
+    for u in recipients:
+        db.add(Notification(user_id=u.id, title=payload.title.strip(), body=payload.body.strip()))
+    db.commit()
+    return {"sent_count": len(recipients)}

@@ -175,6 +175,40 @@ export default function SellerDashboardPage() {
     setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
   };
 
+  const filteredProducts = useMemo(() => {
+    const q = listingSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      if (listingCat !== "all" && p.category !== listingCat) return false;
+      if (q && !p.title.toLowerCase().includes(q) && !p.tags.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [products, listingSearch, listingCat]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (orderStatus !== "all" && o.status !== orderStatus) return false;
+      if (q && !String(o.id).includes(q) && !o.shipping_address.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [orders, orderSearch, orderStatus]);
+
+  const filteredReviews = useMemo(() => {
+    const q = reviewSearch.trim().toLowerCase();
+    return sellerReviews.filter((r) => {
+      if (reviewStar !== "all" && r.rating !== Number(reviewStar)) return false;
+      if (
+        q &&
+        !(r.product_title || "").toLowerCase().includes(q) &&
+        !r.buyer_name.toLowerCase().includes(q) &&
+        !r.comment.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [sellerReviews, reviewSearch, reviewStar]);
+
   if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading Seller Hub...</div>;
 
   if (!user || (user.role !== "seller" && user.role !== "admin")) {
@@ -246,40 +280,6 @@ export default function SellerDashboardPage() {
     },
     { key: "stock", header: "Stock", render: (p) => <span>{p.stock} left</span> },
   ];
-
-  const filteredProducts = useMemo(() => {
-    const q = listingSearch.trim().toLowerCase();
-    return products.filter((p) => {
-      if (listingCat !== "all" && p.category !== listingCat) return false;
-      if (q && !p.title.toLowerCase().includes(q) && !p.tags.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [products, listingSearch, listingCat]);
-
-  const filteredOrders = useMemo(() => {
-    const q = orderSearch.trim().toLowerCase();
-    return orders.filter((o) => {
-      if (orderStatus !== "all" && o.status !== orderStatus) return false;
-      if (q && !String(o.id).includes(q) && !o.shipping_address.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [orders, orderSearch, orderStatus]);
-
-  const filteredReviews = useMemo(() => {
-    const q = reviewSearch.trim().toLowerCase();
-    return sellerReviews.filter((r) => {
-      if (reviewStar !== "all" && r.rating !== Number(reviewStar)) return false;
-      if (
-        q &&
-        !(r.product_title || "").toLowerCase().includes(q) &&
-        !r.buyer_name.toLowerCase().includes(q) &&
-        !r.comment.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [sellerReviews, reviewSearch, reviewStar]);
 
   const totalSales = orders.reduce((acc, o) => acc + o.total_amount, 0);
   const avgStoreRating =
