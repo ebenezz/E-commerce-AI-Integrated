@@ -124,6 +124,7 @@ export default function OrdersPage() {
     }
     apiFetch<Order[]>("/api/orders", {}, token)
       .then((data) => setOrders(data))
+      .catch(() => setOrders([]))
       .finally(() => setLoading(false));
   }, [ready, token]);
 

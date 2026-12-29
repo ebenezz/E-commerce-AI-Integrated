@@ -19,6 +19,7 @@ export default function MyReviewsPage() {
     }
     apiFetch<Review[]>("/api/reviews/mine", {}, token)
       .then(setReviews)
+      .catch(() => setReviews([]))
       .finally(() => setLoading(false));
   }, [ready, token]);
 

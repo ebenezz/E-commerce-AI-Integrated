@@ -66,9 +66,9 @@ export default function SellerDashboardPage() {
     if (ready && user && token && (user.role === "seller" || user.role === "admin")) {
       setLoading(true);
       Promise.all([
-        apiFetch<Product[]>(`/api/products?seller_id=${user.id}`),
-        apiFetch<Order[]>("/api/orders", {}, token),
-        apiFetch<Review[]>("/api/reviews/seller", {}, token),
+        apiFetch<Product[]>(`/api/products?seller_id=${user.id}`).catch(() => []),
+        apiFetch<Order[]>("/api/orders", {}, token).catch(() => []),
+        apiFetch<Review[]>("/api/reviews/seller", {}, token).catch(() => []),
       ])
         .then(([p, o, r]) => {
           setProducts(p);
