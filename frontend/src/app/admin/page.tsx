@@ -330,8 +330,8 @@ export default function AdminDashboardPage() {
       setLoading(false);
       return;
     }
+    // Load fast DB data first without blocking on Gemini AI
     Promise.all([
-      apiFetch<AdminInsights>("/api/ai/admin-insights", {}, token).catch(() => null),
       apiFetch<AdminAnalytics>("/api/admin/analytics", {}, token).catch(() => null),
       apiFetch<User[]>("/api/admin/users", {}, token).catch(() => []),
       apiFetch<Product[]>("/api/admin/products", {}, token).catch(() => []),
@@ -341,8 +341,7 @@ export default function AdminDashboardPage() {
       apiFetch<Complaint[]>("/api/complaints", {}, token).catch(() => []),
       apiFetch<Thread[]>("/api/messages/threads", {}, token).catch(() => []),
     ])
-      .then(([ins, ana, u, p, o, r, n, c, th]) => {
-        setInsights(ins);
+      .then(([ana, u, p, o, r, n, c, th]) => {
         setAnalytics(ana);
         setUsers(u);
         setProducts(p);
@@ -354,6 +353,11 @@ export default function AdminDashboardPage() {
         if (th.length > 0) setActiveThreadUserId(th[0].other_user_id);
       })
       .finally(() => setLoading(false));
+
+    // Fetch AI Executive Insights asynchronously so it never blocks dashboard load
+    apiFetch<AdminInsights>("/api/ai/admin-insights", {}, token)
+      .then(setInsights)
+      .catch(() => null);
   }, [ready, user, token]);
 
   useEffect(() => {
@@ -837,14 +841,15 @@ export default function AdminDashboardPage() {
 
       {activeTab === "overview" && (
         <div className="space-y-8">
-          {insights && (
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-              <StatCard label="Total Revenue" value={`$${insights.total_revenue.toFixed(2)}`} />
-              <StatCard label="Total Orders" value={insights.total_orders} />
-              <StatCard label="Products" value={insights.total_products} />
-              <StatCard label="Registered Users" value={insights.total_users} />
-            </div>
-          )}
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <StatCard
+              label="Total Revenue"
+              value={`$${orders.reduce((sum, o) => sum + o.total_amount, 0).toFixed(2)}`}
+            />
+            <StatCard label="Total Orders" value={orders.length} />
+            <StatCard label="Products" value={products.length} />
+            <StatCard label="Registered Users" value={users.length} />
+          </div>
 
           {analytics && (
             <>
@@ -912,7 +917,7 @@ export default function AdminDashboardPage() {
             </>
           )}
 
-          {insights && (
+          {insights ? (
             <Card className="border-violet-200 bg-violet-50/60 p-6">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
@@ -924,6 +929,13 @@ export default function AdminDashboardPage() {
                 </span>
               </div>
               <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{insights.summary}</p>
+            </Card>
+          ) : (
+            <Card className="border-violet-200 bg-violet-50/40 p-6">
+              <p className="flex items-center gap-2 text-xs font-semibold text-[#5B21B6]">
+                <SparklesIcon className="h-4 w-4" />
+                Generating AI Executive Insights...
+              </p>
             </Card>
           )}
         </div>

@@ -35,15 +35,26 @@ class AdminUserOut(UserOut):
     products_count: int = 0
 
 
-def _serialize_admin_user(u: User, db: Session) -> AdminUserOut:
-    orders_count = db.query(func.count(Order.id)).filter(Order.buyer_id == u.id).scalar() or 0
-    products_count = db.query(func.count(Product.id)).filter(Product.seller_id == u.id).scalar() or 0
-    base = UserOut.model_validate(u)
-    return AdminUserOut(
-        **base.model_dump(),
-        orders_count=int(orders_count),
-        products_count=int(products_count),
-    )
+def _serialize_admin_users_bulk(users: list[User], db: Session) -> list[AdminUserOut]:
+    order_counts = {
+        int(uid): int(cnt)
+        for uid, cnt in db.query(Order.buyer_id, func.count(Order.id)).group_by(Order.buyer_id).all()
+    }
+    product_counts = {
+        int(uid): int(cnt)
+        for uid, cnt in db.query(Product.seller_id, func.count(Product.id)).group_by(Product.seller_id).all()
+    }
+    results: list[AdminUserOut] = []
+    for u in users:
+        base = UserOut.model_validate(u)
+        results.append(
+            AdminUserOut(
+                **base.model_dump(),
+                orders_count=order_counts.get(int(u.id), 0),
+                products_count=product_counts.get(int(u.id), 0),
+            )
+        )
+    return results
 
 
 @router.get("/users", response_model=list[AdminUserOut])
@@ -60,7 +71,7 @@ def list_users(
         like = f"%{search.strip()}%"
         query = query.filter((User.full_name.ilike(like)) | (User.email.ilike(like)))
     users = query.order_by(User.created_at.desc()).all()
-    return [_serialize_admin_user(u, db) for u in users]
+    return _serialize_admin_users_bulk(users, db)
 
 
 @router.post(
@@ -279,25 +290,62 @@ def list_all_products(
     db: Annotated[Session, Depends(get_db)],
 ):
     products = db.query(Product).order_by(Product.created_at.desc()).all()
+    order_stats_rows = (
+        db.query(
+            OrderItem.product_id,
+            func.count(func.distinct(OrderItem.order_id)),
+            func.coalesce(func.sum(OrderItem.quantity), 0),
+            func.coalesce(func.sum(OrderItem.quantity * OrderItem.unit_price), 0.0),
+        )
+        .group_by(OrderItem.product_id)
+        .all()
+    )
+    order_stats = {
+        int(pid): (int(oc or 0), int(units or 0), round(float(rev or 0.0), 2))
+        for pid, oc, units, rev in order_stats_rows
+    }
+
+    review_stats_rows = (
+        db.query(Review.product_id, func.avg(Review.rating), func.count(Review.id))
+        .group_by(Review.product_id)
+        .all()
+    )
+    review_stats = {
+        int(pid): (round(float(avg), 2) if avg is not None else None, int(cnt or 0))
+        for pid, avg, cnt in review_stats_rows
+    }
+
+    seller_names = {
+        int(u.id): str(u.store_name or u.full_name)
+        for u in db.query(User).filter(User.role.in_([UserRole.SELLER, UserRole.ADMIN])).all()
+    }
+
     results: list[AdminProductOut] = []
     for p in products:
-        base = serialize_product(p, db)
-        stats = (
-            db.query(
-                func.count(func.distinct(OrderItem.order_id)),
-                func.coalesce(func.sum(OrderItem.quantity), 0),
-                func.coalesce(func.sum(OrderItem.quantity * OrderItem.unit_price), 0.0),
-            )
-            .filter(OrderItem.product_id == p.id)
-            .first()
-        )
-        orders_cnt, units, rev = stats if stats is not None else (0, 0, 0.0)
+        pid = int(p.id)
+        oc, units, rev = order_stats.get(pid, (0, 0, 0.0))
+        avg_r, rev_cnt = review_stats.get(pid, (None, 0))
         results.append(
             AdminProductOut(
-                **base.model_dump(),
-                orders_count=int(orders_cnt or 0),
-                units_sold=int(units or 0),
-                revenue=round(float(rev or 0.0), 2),
+                id=pid,
+                seller_id=int(p.seller_id),
+                title=str(p.title),
+                description=str(p.description),
+                category=str(p.category),
+                condition=p.condition,
+                brand_tier=str(p.brand_tier),
+                price=float(p.price),
+                stock=int(p.stock),
+                image_url=p.image_url,
+                tags=str(p.tags),
+                is_active=bool(p.is_active),
+                created_at=p.created_at,
+                avg_rating=avg_r,
+                review_count=rev_cnt,
+                seller_name=seller_names.get(int(p.seller_id)),
+                orders_count=oc,
+                units_sold=units,
+                revenue=rev,
             )
         )
     return results
