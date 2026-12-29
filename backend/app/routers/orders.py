@@ -203,39 +203,84 @@ def create_checkout(
             name_parts = (current_user.full_name or "ShopAI Customer").strip().split(None, 1)
             first_name = name_parts[0]
             last_name = name_parts[1] if len(name_parts) > 1 else "Customer"
-            chapa_payload = {
-                "amount": f"{order.total_amount:.2f}",
-                "currency": settings.CHAPA_CURRENCY or "ETB",
-                "email": current_user.email,
-                "first_name": first_name,
-                "last_name": last_name,
-                "tx_ref": tx_ref,
-                "return_url": f"{frontend_url}/checkout/success?order_id={order.id}&tx_ref={tx_ref}&provider=chapa",
-                "customization": {
-                    "title": "ShopAI Checkout",
-                    "description": (
-                        f"Order {order.id} via {payload.chapa_wallet}"
-                        if payload.chapa_wallet
-                        else f"Order {order.id} payment"
-                    ),
-                },
+            is_chapa_v2 = settings.CHAPA_SECRET_KEY.startswith(("CHAPA_TEST_", "CHAPA_LIVE_"))
+
+            raw_phone = (payload.phone_number or "").strip().replace(" ", "")
+            if raw_phone.startswith("+"):
+                intl_phone = raw_phone[1:]
+            elif raw_phone.startswith("0") and len(raw_phone) >= 10:
+                intl_phone = f"251{raw_phone[1:]}"
+            else:
+                intl_phone = raw_phone
+
+            wallet_map = {
+                "Telebirr": ["telebirr"],
+                "CBE Birr": ["cbebirr"],
+                "M-Pesa": ["mpesa"],
             }
-            if payload.phone_number and payload.phone_number.strip():
-                chapa_payload["phone_number"] = payload.phone_number.strip()
+
+            if is_chapa_v2:
+                chapa_url = "https://api.chapa.global/v2/payments/hosted"
+                chapa_headers = {
+                    "Authorization": f"Bearer {settings.CHAPA_SECRET_KEY}",
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": tx_ref,
+                }
+                customer_obj: dict[str, str] = {
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "email": str(current_user.email),
+                }
+                if intl_phone:
+                    customer_obj["phone_number"] = intl_phone
+                chapa_payload: dict[str, object] = {
+                    "amount": int(round(float(order.total_amount) * 100)),
+                    "currency": settings.CHAPA_CURRENCY or "ETB",
+                    "merchant_reference": tx_ref,
+                    "customer": customer_obj,
+                    "return_url": f"{frontend_url}/checkout/success?order_id={order.id}&tx_ref={tx_ref}&provider=chapa",
+                    "meta": {"order_id": str(order.id)},
+                }
+                if payload.chapa_wallet and payload.chapa_wallet in wallet_map:
+                    chapa_payload["preferred_payment_methods"] = wallet_map[payload.chapa_wallet]
+            else:
+                chapa_url = "https://api.chapa.co/v1/transaction/initialize"
+                chapa_headers = {
+                    "Authorization": f"Bearer {settings.CHAPA_SECRET_KEY}",
+                    "Content-Type": "application/json",
+                }
+                chapa_payload = {
+                    "amount": f"{order.total_amount:.2f}",
+                    "currency": settings.CHAPA_CURRENCY or "ETB",
+                    "email": current_user.email,
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "tx_ref": tx_ref,
+                    "return_url": f"{frontend_url}/checkout/success?order_id={order.id}&tx_ref={tx_ref}&provider=chapa",
+                    "customization": {
+                        "title": "ShopAI Checkout",
+                        "description": (
+                            f"Order {order.id} via {payload.chapa_wallet}"
+                            if payload.chapa_wallet
+                            else f"Order {order.id} payment"
+                        ),
+                    },
+                }
+                if raw_phone:
+                    chapa_payload["phone_number"] = raw_phone
+
             try:
                 resp = httpx.post(
-                    "https://api.chapa.co/v1/transaction/initialize",
-                    headers={
-                        "Authorization": f"Bearer {settings.CHAPA_SECRET_KEY}",
-                        "Content-Type": "application/json",
-                    },
+                    chapa_url,
+                    headers=chapa_headers,
                     json=chapa_payload,
                     timeout=15.0,
                 )
                 data = resp.json()
                 inner = data.get("data") if isinstance(data, dict) else None
                 checkout_url = inner.get("checkout_url") if isinstance(inner, dict) else None
-                if resp.status_code != 200 or not isinstance(data, dict) or data.get("status") != "success" or not checkout_url:
+                status_ok = str(data.get("status", "")).lower() == "success" if isinstance(data, dict) else False
+                if resp.status_code not in (200, 201) or not status_ok or not checkout_url:
                     logger.warning("Chapa initialize failed (%s): %s", resp.status_code, data)
                     msg = data.get("message") if isinstance(data, dict) else None
                     raise ValueError(msg or f"HTTP {resp.status_code}")
@@ -319,16 +364,23 @@ def confirm_order_payment(
                 and not ref.startswith("chapa_demo_")
             )
             if is_live_chapa and ref:
+                is_chapa_v2 = settings.CHAPA_SECRET_KEY.startswith(("CHAPA_TEST_", "CHAPA_LIVE_"))
+                verify_url = (
+                    f"https://api.chapa.global/v2/payments/verify/{ref}"
+                    if is_chapa_v2
+                    else f"https://api.chapa.co/v1/transaction/verify/{ref}"
+                )
                 try:
                     resp = httpx.get(
-                        f"https://api.chapa.co/v1/transaction/verify/{ref}",
+                        verify_url,
                         headers={"Authorization": f"Bearer {settings.CHAPA_SECRET_KEY}"},
                         timeout=15.0,
                     )
                     data = resp.json()
                     inner = data.get("data") if isinstance(data, dict) else None
                     tx_status = inner.get("status") if isinstance(inner, dict) else None
-                    if resp.status_code != 200 or not isinstance(data, dict) or data.get("status") != "success" or tx_status != "success":
+                    status_ok = str(data.get("status", "")).lower() == "success" if isinstance(data, dict) else False
+                    if resp.status_code != 200 or not status_ok or str(tx_status or "").lower() != "success":
                         raise HTTPException(status_code=400, detail="Chapa payment not completed")
                 except HTTPException:
                     raise
