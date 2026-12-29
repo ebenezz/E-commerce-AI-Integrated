@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 
 export interface SidebarItem {
   id: string;
@@ -69,15 +68,6 @@ export function DashboardShell({
                 );
               })}
             </nav>
-          </div>
-
-          <div className="mt-6 hidden border-t border-slate-800 pt-4 lg:block">
-            <Link
-              href="/"
-              className="block rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-400 hover:bg-white/5 hover:text-white transition"
-            >
-              ← Back to Storefront
-            </Link>
           </div>
         </div>
       </aside>

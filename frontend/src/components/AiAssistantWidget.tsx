@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 
@@ -12,9 +13,19 @@ interface ChatTurn {
   productIds?: number[];
 }
 
-export function AiAssistantWidget() {
+function AiAssistantWidgetContent() {
+  const pathname = usePathname();
   const { token } = useApp();
   const [open, setOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [turns, setTurns] = useState<ChatTurn[]>([
+    {
+      id: "welcome",
+      role: "assistant",
+      text: "Hi! I'm ShopAI Assistant. Ask me to find products, compare options, or check your orders.",
+    },
+  ]);
   const widgetRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,15 +38,10 @@ export function AiAssistantWidget() {
     document.addEventListener("pointerdown", onPointerOutside);
     return () => document.removeEventListener("pointerdown", onPointerOutside);
   }, [open]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [turns, setTurns] = useState<ChatTurn[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      text: "Hi! I'm ShopAI Assistant. Ask me to find products, compare options, or check your orders.",
-    },
-  ]);
+
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/seller")) {
+    return null;
+  }
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,5 +140,13 @@ export function AiAssistantWidget() {
         <span>AI Assistant</span>
       </button>
     </div>
+  );
+}
+
+export function AiAssistantWidget() {
+  return (
+    <Suspense fallback={null}>
+      <AiAssistantWidgetContent />
+    </Suspense>
   );
 }

@@ -9,6 +9,9 @@ import { CartIcon } from "@/components/ui";
 function MobileBottomNavContent() {
   const pathname = usePathname();
   const { user, cart } = useApp();
+  if (pathname?.startsWith("/admin") || pathname?.startsWith("/seller")) {
+    return null;
+  }
   const totalItems = cart.reduce((acc, c) => acc + c.quantity, 0);
 
   const accountHref =

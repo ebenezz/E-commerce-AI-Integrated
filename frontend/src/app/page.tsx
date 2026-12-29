@@ -150,10 +150,10 @@ export default function HomePage() {
           </p>
         </div>
         <Link
-          href="/seller"
+          href="/login"
           className="rounded-full bg-white px-6 py-2.5 text-xs font-bold text-slate-900 hover:bg-violet-50 transition"
         >
-          Open Seller Hub →
+          Become a Seller →
         </Link>
       </section>
 

@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
 import { BellIcon, Button, CartIcon, SearchIcon } from "@/components/ui";
 
-export function Navbar() {
+function NavbarContent() {
+  const pathname = usePathname();
+  const isPortal = pathname?.startsWith("/admin") || pathname?.startsWith("/seller");
   const { user, cart, notifications, logout, markNotificationRead, markAllNotificationsRead } = useApp();
   const [query, setQuery] = useState("");
   const [showNotifs, setShowNotifs] = useState(false);
@@ -37,55 +39,62 @@ export function Navbar() {
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur">
       <div className="flex w-full items-center justify-between gap-4 px-4 py-3.5 sm:px-8 lg:px-12">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-slate-900">
+          <Link
+            href={user?.role === "admin" ? "/admin" : user?.role === "seller" ? "/seller" : "/"}
+            className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-slate-900"
+          >
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#5B21B6] to-[#4F46E5] text-xs font-extrabold text-white shadow-sm">
               AI
             </span>
             <span>ShopAI</span>
           </Link>
 
-          <div className="hidden items-center gap-5 text-sm font-medium text-slate-600 lg:flex">
-            <Link href="/" className="hover:text-[#5B21B6] transition">Home</Link>
-            <Link href="/marketplace" className="hover:text-[#5B21B6] transition">Marketplace</Link>
-            <Link href="/orders" className="hover:text-[#5B21B6] transition">Orders</Link>
-            {user && (
-              <Link href="/reviews" className="hover:text-[#5B21B6] transition">My Reviews</Link>
-            )}
-            <Link href="/messages" className="hover:text-[#5B21B6] transition">Messages</Link>
-            {user?.role === "seller" && (
-              <Link href="/seller" className="font-semibold text-[#5B21B6] hover:text-[#4C1D95]">
-                Seller Hub
-              </Link>
-            )}
-            {user?.role === "admin" && (
-              <Link href="/admin" className="font-semibold text-[#5B21B6] hover:text-[#4C1D95]">
-                Admin
-              </Link>
-            )}
-          </div>
+          {!isPortal && (
+            <div className="hidden items-center gap-5 text-sm font-medium text-slate-600 lg:flex">
+              <Link href="/" className="hover:text-[#5B21B6] transition">Home</Link>
+              <Link href="/marketplace" className="hover:text-[#5B21B6] transition">Marketplace</Link>
+              <Link href="/orders" className="hover:text-[#5B21B6] transition">Orders</Link>
+              {user && (
+                <Link href="/reviews" className="hover:text-[#5B21B6] transition">My Reviews</Link>
+              )}
+              <Link href="/messages" className="hover:text-[#5B21B6] transition">Messages</Link>
+              {user?.role === "seller" && (
+                <Link href="/seller" className="font-semibold text-[#5B21B6] hover:text-[#4C1D95]">
+                  Seller Hub
+                </Link>
+              )}
+              {user?.role === "admin" && (
+                <Link href="/admin" className="font-semibold text-[#5B21B6] hover:text-[#4C1D95]">
+                  Admin
+                </Link>
+              )}
+            </div>
+          )}
         </div>
 
-        <form onSubmit={handleSearch} className="hidden flex-1 max-w-md md:flex">
-          <div className="relative flex w-full">
-            <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Smart AI search (e.g. wireless headphones)..."
-              className="w-full rounded-l-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm focus:border-[#5B21B6] focus:bg-white focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="rounded-r-full bg-[#5B21B6] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4C1D95] transition"
-            >
-              Search
-            </button>
-          </div>
-        </form>
+        {!isPortal && (
+          <form onSubmit={handleSearch} className="hidden flex-1 max-w-md md:flex">
+            <div className="relative flex w-full">
+              <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Smart AI search (e.g. wireless headphones)..."
+                className="w-full rounded-l-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="rounded-r-full bg-[#5B21B6] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4C1D95] transition"
+              >
+                Search
+              </button>
+            </div>
+          </form>
+        )}
 
         <nav className="flex items-center gap-2.5 text-sm font-medium">
-          {user && (
+          {!isPortal && user && (
             <Link
               href="/cart"
               className="relative hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-slate-700 hover:border-[#5B21B6]/40 hover:bg-slate-50 transition md:flex"
@@ -182,24 +191,34 @@ export function Navbar() {
       </div>
 
       {/* Mobile Search Bar */}
-      <form onSubmit={handleSearch} className="border-t border-slate-100 px-4 py-2.5 md:hidden">
-        <div className="relative flex w-full">
-          <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Smart AI search..."
-            className="w-full rounded-l-full border border-slate-200 bg-slate-50 py-1.5 pl-10 pr-3 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="rounded-r-full bg-[#5B21B6] px-4 py-1.5 text-xs font-semibold text-white"
-          >
-            Search
-          </button>
-        </div>
-      </form>
+      {!isPortal && (
+        <form onSubmit={handleSearch} className="border-t border-slate-100 px-4 py-2.5 md:hidden">
+          <div className="relative flex w-full">
+            <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Smart AI search..."
+              className="w-full rounded-l-full border border-slate-200 bg-slate-50 py-1.5 pl-10 pr-3 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-r-full bg-[#5B21B6] px-4 py-1.5 text-xs font-semibold text-white"
+            >
+              Search
+            </button>
+          </div>
+        </form>
+      )}
     </header>
+  );
+}
+
+export function Navbar() {
+  return (
+    <Suspense fallback={<div className="h-16 border-b border-slate-200 bg-white" />}>
+      <NavbarContent />
+    </Suspense>
   );
 }

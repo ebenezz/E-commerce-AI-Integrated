@@ -1,8 +1,6 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { apiFetch, Order, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import {
@@ -32,8 +30,24 @@ const CATEGORIES = [
   "Services",
 ];
 
+interface Thread {
+  other_user_id: number;
+  other_user_name: string;
+  other_user_role: string;
+  last_message: string;
+  last_at: string;
+}
+
+interface ChatMessage {
+  id: number;
+  sender_id: number;
+  receiver_id: number;
+  product_id?: number | null;
+  content: string;
+  created_at: string;
+}
+
 export default function SellerDashboardPage() {
-  const router = useRouter();
   const { user, token, ready } = useApp();
   const [activeTab, setActiveTab] = useState("overview");
   const [products, setProducts] = useState<Product[]>([]);
@@ -73,6 +87,13 @@ export default function SellerDashboardPage() {
   const [msg, setMsg] = useState("");
   const [pendingOrderUpdate, setPendingOrderUpdate] = useState<{ order: Order; status: string } | null>(null);
   const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
+  const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
+
+  // Seller Messages state
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [activeThreadUserId, setActiveThreadUserId] = useState<number | null>(null);
+  const [threadMessages, setThreadMessages] = useState<ChatMessage[]>([]);
+  const [chatDraft, setChatDraft] = useState("");
 
   // Edit listing modal state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -94,17 +115,27 @@ export default function SellerDashboardPage() {
         apiFetch<Product[]>(`/api/products?seller_id=${user.id}`).catch(() => []),
         apiFetch<Order[]>("/api/orders", {}, token).catch(() => []),
         apiFetch<Review[]>("/api/reviews/seller", {}, token).catch(() => []),
+        apiFetch<Thread[]>("/api/messages/threads", {}, token).catch(() => []),
       ])
-        .then(([p, o, r]) => {
+        .then(([p, o, r, th]) => {
           setProducts(p);
           setOrders(o);
           setSellerReviews(r);
+          setThreads(th);
+          if (th.length > 0) setActiveThreadUserId(th[0].other_user_id);
         })
         .finally(() => setLoading(false));
     } else if (ready) {
       setLoading(false);
     }
   }, [ready, user, token]);
+
+  useEffect(() => {
+    if (!token || !activeThreadUserId) return;
+    apiFetch<ChatMessage[]>(`/api/messages/${activeThreadUserId}`, {}, token)
+      .then(setThreadMessages)
+      .catch(() => setThreadMessages([]));
+  }, [token, activeThreadUserId]);
 
   const handleAiAssist = async () => {
     if (!title.trim()) return;
@@ -282,16 +313,33 @@ export default function SellerDashboardPage() {
     });
   }, [sellerReviews, reviewSearch, reviewStar]);
 
+  const handleSendSellerMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !activeThreadUserId || !chatDraft.trim()) return;
+    const sent = await apiFetch<ChatMessage>(
+      "/api/messages",
+      {
+        method: "POST",
+        body: JSON.stringify({ receiver_id: activeThreadUserId, content: chatDraft.trim() }),
+      },
+      token
+    );
+    setThreadMessages((prev) => [...prev, sent]);
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.other_user_id === activeThreadUserId ? { ...t, last_message: sent.content, last_at: sent.created_at } : t
+      )
+    );
+    setChatDraft("");
+  };
+
   if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading Seller Hub...</div>;
 
-  if (!user || (user.role !== "seller" && user.role !== "admin")) {
+  if (!user || user.role !== "seller") {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
         <h1 className="text-2xl font-bold text-slate-900">Seller Access Required</h1>
         <p className="mt-2 text-sm text-slate-500">Sign in with a Seller account to manage listings and orders.</p>
-        <Link href="/login" className="mt-4 inline-block">
-          <Button>Go to Login</Button>
-        </Link>
       </div>
     );
   }
@@ -338,9 +386,13 @@ export default function SellerDashboardPage() {
       key: "title",
       header: "Product",
       render: (p) => (
-        <Link href={`/products/${p.id}`} className="font-semibold text-slate-900 hover:text-[#5B21B6]">
+        <button
+          type="button"
+          onClick={() => setViewingProduct(p)}
+          className="text-left font-semibold text-slate-900 hover:text-[#5B21B6]"
+        >
           {p.title}
-        </Link>
+        </button>
       ),
     },
     { key: "category", header: "Category", render: (p) => <span className="text-xs text-slate-500">{p.category}</span> },
@@ -365,7 +417,7 @@ export default function SellerDashboardPage() {
       render: (p) => (
         <ActionMenu
           items={[
-            { label: "View Listing", onClick: () => router.push(`/products/${p.id}`) },
+            { label: "View Details", onClick: () => setViewingProduct(p) },
             { label: "Edit Listing", onClick: () => openEditProduct(p) },
           ]}
         />
@@ -390,16 +442,12 @@ export default function SellerDashboardPage() {
         { id: "listings", label: "My Listings", badge: products.length },
         { id: "orders", label: "Orders & Fulfillment", badge: orders.length },
         { id: "reviews", label: "Ratings & Reviews", badge: sellerReviews.length },
+        { id: "messages", label: "Messages", badge: threads.length },
       ]}
       headerAction={
-        <div className="flex items-center gap-2">
-          <Link href="/messages">
-            <Button variant="outline" size="sm">Messages</Button>
-          </Link>
-          <Button size="sm" onClick={() => setShowCreateModal(true)}>
-            + New Listing (AI)
-          </Button>
-        </div>
+        <Button size="sm" onClick={() => setShowCreateModal(true)}>
+          + New Listing (AI)
+        </Button>
       }
     >
       {msg && (
@@ -547,12 +595,9 @@ export default function SellerDashboardPage() {
                           />
                         )}
                         <div className="min-w-0">
-                          <Link
-                            href={`/products/${r.product_id}`}
-                            className="block truncate text-sm font-bold text-slate-900 hover:text-[#5B21B6]"
-                          >
+                          <p className="truncate text-sm font-bold text-slate-900">
                             {r.product_title || `Product #${r.product_id}`}
-                          </Link>
+                          </p>
                           <p className="text-[11px] text-slate-500">by {r.buyer_name}</p>
                         </div>
                       </div>
@@ -565,6 +610,69 @@ export default function SellerDashboardPage() {
                     )}
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
+
+      {activeTab === "messages" && (
+        <Card>
+          <CardHeader title="Buyer Messages" subtitle="Respond to customer inquiries inside Seller Hub" />
+          <div className="p-4">
+            {threads.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">No buyer messages yet.</p>
+            ) : (
+              <div className="grid min-h-[400px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 md:grid-cols-3">
+                <div className="border-r border-slate-200 bg-slate-50 p-3 space-y-1.5">
+                  {threads.map((t) => (
+                    <button
+                      key={t.other_user_id}
+                      type="button"
+                      onClick={() => setActiveThreadUserId(t.other_user_id)}
+                      className={`w-full rounded-xl p-3 text-left transition ${
+                        activeThreadUserId === t.other_user_id
+                          ? "bg-[#5B21B6] text-white"
+                          : "bg-white hover:bg-slate-100"
+                      }`}
+                    >
+                      <p className="text-xs font-bold">{t.other_user_name}</p>
+                      <p className={`truncate text-[11px] ${activeThreadUserId === t.other_user_id ? "text-violet-100" : "text-slate-500"}`}>
+                        {t.last_message}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-col md:col-span-2">
+                  <div className="flex-1 space-y-2.5 overflow-y-auto p-4 max-h-80">
+                    {threadMessages.map((m) => {
+                      const mine = m.sender_id === user.id;
+                      return (
+                        <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                          <div
+                            className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-xs ${
+                              mine ? "bg-[#5B21B6] text-white" : "bg-slate-100 text-slate-900"
+                            }`}
+                          >
+                            {m.content}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <form noValidate onSubmit={handleSendSellerMessage} className="flex gap-2 border-t border-slate-200 p-3">
+                    <input
+                      type="text"
+                      value={chatDraft}
+                      onChange={(e) => setChatDraft(e.target.value)}
+                      placeholder="Reply to buyer..."
+                      className="flex-1 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+                    />
+                    <Button type="submit" size="sm" disabled={!chatDraft.trim()}>
+                      Send
+                    </Button>
+                  </form>
+                </div>
               </div>
             )}
           </div>
@@ -866,6 +974,71 @@ export default function SellerDashboardPage() {
             <div className="flex items-center justify-between border-t border-slate-100 pt-3">
               <span className="font-semibold text-slate-600">Total</span>
               <span className="text-lg font-extrabold text-slate-900">${viewingOrder.total_amount.toFixed(2)}</span>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* View Listing Details Modal (stays inside Seller Hub) */}
+      <Modal
+        open={Boolean(viewingProduct)}
+        onClose={() => setViewingProduct(null)}
+        title={viewingProduct?.title || "Listing Details"}
+      >
+        {viewingProduct && (
+          <div className="space-y-4 text-sm">
+            {viewingProduct.image_url && (
+              <img
+                src={viewingProduct.image_url}
+                alt={viewingProduct.title}
+                className="h-56 w-full rounded-2xl object-cover"
+              />
+            )}
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs sm:grid-cols-4">
+              <div>
+                <p className="text-slate-500">Category</p>
+                <p className="font-bold text-slate-900">{viewingProduct.category}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Condition</p>
+                <p className="font-bold capitalize text-slate-900">{viewingProduct.condition.replace("_", " ")}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Price</p>
+                <p className="font-bold text-[#5B21B6]">${viewingProduct.price.toFixed(2)}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Stock</p>
+                <p className="font-bold text-slate-900">{viewingProduct.stock} left</p>
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Description</p>
+              <p className="mt-1 text-slate-700">{viewingProduct.description}</p>
+            </div>
+            {viewingProduct.tags && (
+              <div className="flex flex-wrap gap-1.5">
+                {viewingProduct.tags.split(",").map((tag) => (
+                  <span key={tag} className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-[#5B21B6]">
+                    #{tag.trim()}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setViewingProduct(null)}>
+                Close
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  const p = viewingProduct;
+                  setViewingProduct(null);
+                  openEditProduct(p);
+                }}
+              >
+                Edit Listing
+              </Button>
             </div>
           </div>
         )}

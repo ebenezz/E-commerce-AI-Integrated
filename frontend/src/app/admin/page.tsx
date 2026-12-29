@@ -697,16 +697,11 @@ export default function AdminDashboardPage() {
         { id: "broadcast", label: "Broadcast Notifications" },
       ]}
       headerAction={
-        <div className="flex items-center gap-2">
-          {activeTab === "users" && (
-            <Button size="sm" onClick={() => setShowCreateUser(true)}>
-              + Add User
-            </Button>
-          )}
-          <Link href="/">
-            <Button variant="outline" size="sm">View Storefront</Button>
-          </Link>
-        </div>
+        activeTab === "users" ? (
+          <Button size="sm" onClick={() => setShowCreateUser(true)}>
+            + Add User
+          </Button>
+        ) : undefined
       }
     >
       {feedback && (
