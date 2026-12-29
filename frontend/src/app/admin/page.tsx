@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { apiFetch, Order, Product, User, UserRole } from "@/lib/api";
+import { apiFetch, Complaint, Order, Product, User, UserRole } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import {
   ActionMenu,
@@ -59,6 +59,23 @@ interface AdminNotification {
   title: string;
   body: string;
   is_read: boolean;
+  created_at: string;
+}
+
+interface Thread {
+  other_user_id: number;
+  other_user_name: string;
+  other_user_role: string;
+  last_message: string;
+  last_at: string;
+}
+
+interface ChatMessage {
+  id: number;
+  sender_id: number;
+  receiver_id: number;
+  product_id?: number | null;
+  content: string;
   created_at: string;
 }
 
@@ -236,6 +253,11 @@ export default function AdminDashboardPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [reviews, setReviews] = useState<AdminReview[]>([]);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const [complaints, setComplaints] = useState<Complaint[]>([]);
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [activeThreadUserId, setActiveThreadUserId] = useState<number | null>(null);
+  const [threadMessages, setThreadMessages] = useState<ChatMessage[]>([]);
+  const [chatDraft, setChatDraft] = useState("");
   const [loading, setLoading] = useState(true);
 
   // Filters & Pagination
@@ -260,6 +282,10 @@ export default function AdminDashboardPage() {
   const [bcSearch, setBcSearch] = useState("");
   const [bcPage, setBcPage] = useState(1);
 
+  const [compSearch, setCompSearch] = useState("");
+  const [compStatusFilter, setCompStatusFilter] = useState("all");
+  const [compPage, setCompPage] = useState(1);
+
   // Modals: Create User & Broadcast
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [newEmail, setNewEmail] = useState("");
@@ -283,6 +309,13 @@ export default function AdminDashboardPage() {
   const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
   const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
   const [viewingNotification, setViewingNotification] = useState<AdminNotification | null>(null);
+  const [viewingComplaint, setViewingComplaint] = useState<Complaint | null>(null);
+  const [resolvingComplaint, setResolvingComplaint] = useState<Complaint | null>(null);
+  const [resStatus, setResStatus] = useState<Complaint["status"]>("investigating");
+  const [resNote, setResNote] = useState("");
+  const [contactingComplaint, setContactingComplaint] = useState<Complaint | null>(null);
+  const [sellerMsg, setSellerMsg] = useState("");
+  const [sellerMsgErr, setSellerMsgErr] = useState("");
 
   // Confirmation Modals
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
@@ -305,8 +338,10 @@ export default function AdminDashboardPage() {
       apiFetch<Order[]>("/api/orders", {}, token).catch(() => []),
       apiFetch<AdminReview[]>("/api/admin/reviews", {}, token).catch(() => []),
       apiFetch<AdminNotification[]>("/api/admin/notifications", {}, token).catch(() => []),
+      apiFetch<Complaint[]>("/api/complaints", {}, token).catch(() => []),
+      apiFetch<Thread[]>("/api/messages/threads", {}, token).catch(() => []),
     ])
-      .then(([ins, ana, u, p, o, r, n]) => {
+      .then(([ins, ana, u, p, o, r, n, c, th]) => {
         setInsights(ins);
         setAnalytics(ana);
         setUsers(u);
@@ -314,9 +349,19 @@ export default function AdminDashboardPage() {
         setOrders(o);
         setReviews(r);
         setNotifications(n);
+        setComplaints(c);
+        setThreads(th);
+        if (th.length > 0) setActiveThreadUserId(th[0].other_user_id);
       })
       .finally(() => setLoading(false));
   }, [ready, user, token]);
+
+  useEffect(() => {
+    if (!token || !activeThreadUserId) return;
+    apiFetch<ChatMessage[]>(`/api/messages/${activeThreadUserId}`, {}, token)
+      .then(setThreadMessages)
+      .catch(() => setThreadMessages([]));
+  }, [token, activeThreadUserId]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -398,6 +443,26 @@ export default function AdminDashboardPage() {
 
   const totalBcPages = Math.max(1, Math.ceil(filteredNotifications.length / PAGE_SIZE));
   const pagedNotifications = filteredNotifications.slice((bcPage - 1) * PAGE_SIZE, bcPage * PAGE_SIZE);
+
+  const filteredComplaints = useMemo(() => {
+    const q = compSearch.trim().toLowerCase();
+    return complaints.filter((c) => {
+      if (compStatusFilter !== "all" && c.status !== compStatusFilter) return false;
+      if (
+        q &&
+        !String(c.order_id).includes(q) &&
+        !c.subject.toLowerCase().includes(q) &&
+        !c.buyer_name.toLowerCase().includes(q) &&
+        !c.seller_name.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [complaints, compSearch, compStatusFilter]);
+
+  const totalCompPages = Math.max(1, Math.ceil(filteredComplaints.length / PAGE_SIZE));
+  const pagedComplaints = filteredComplaints.slice((compPage - 1) * PAGE_SIZE, compPage * PAGE_SIZE);
 
   const toggleUser = async (id: number) => {
     if (!token) return;
@@ -515,6 +580,64 @@ export default function AdminDashboardPage() {
     } finally {
       setSendingBc(false);
     }
+  };
+
+  const handleSaveResolution = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !resolvingComplaint) return;
+    const updated = await apiFetch<Complaint>(
+      `/api/complaints/${resolvingComplaint.id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status: resStatus, admin_note: resNote.trim() }),
+      },
+      token
+    );
+    setComplaints((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    setResolvingComplaint(null);
+    setFeedback(`Updated complaint #${updated.id} to ${updated.status}.`);
+  };
+
+  const handleContactSeller = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !contactingComplaint) return;
+    if (sellerMsg.trim().length < 3) {
+      setSellerMsgErr("Message must be at least 3 characters.");
+      return;
+    }
+    setSellerMsgErr("");
+    await apiFetch(
+      `/api/complaints/${contactingComplaint.id}/contact-seller`,
+      {
+        method: "POST",
+        body: JSON.stringify({ message: sellerMsg.trim() }),
+      },
+      token
+    );
+    setContactingComplaint(null);
+    setSellerMsg("");
+    apiFetch<Thread[]>("/api/messages/threads", {}, token).then(setThreads).catch(() => {});
+    setFeedback(`Sent message to seller ${contactingComplaint.seller_name}.`);
+  };
+
+  const handleSendAdminMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !activeThreadUserId || !chatDraft.trim()) return;
+    const sent = await apiFetch<ChatMessage>(
+      "/api/messages",
+      {
+        method: "POST",
+        body: JSON.stringify({ receiver_id: activeThreadUserId, content: chatDraft.trim() }),
+      },
+      token
+    );
+    setThreadMessages((prev) => [...prev, sent]);
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.other_user_id === activeThreadUserId ? { ...t, last_message: sent.content, last_at: sent.created_at } : t
+      )
+    );
+    setChatDraft("");
   };
 
   if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading Admin Dashboard...</div>;
@@ -697,6 +820,8 @@ export default function AdminDashboardPage() {
         { id: "users", label: "User Management" },
         { id: "products", label: "Listings Moderation" },
         { id: "orders", label: "All Orders" },
+        { id: "complaints", label: "Complaints" },
+        { id: "messages", label: "Messages" },
         { id: "reviews", label: "Reviews Moderation" },
         { id: "broadcast", label: "Broadcast Notifications" },
       ]}
@@ -944,6 +1069,187 @@ export default function AdminDashboardPage() {
 
             <Table columns={orderColumns} data={pagedOrders} keyExtractor={(o) => o.id} emptyText="No matching orders." />
             <Pagination page={orderPage} totalPages={totalOrderPages} onPageChange={setOrderPage} />
+          </div>
+        </Card>
+      )}
+
+      {activeTab === "complaints" && (
+        <Card>
+          <CardHeader title={`Customer Complaints (${filteredComplaints.length})`} subtitle="Investigate order issues, contact sellers, and update resolutions" />
+          <div className="p-4 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 max-w-sm">
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={compSearch}
+                  onChange={(e) => {
+                    setCompSearch(e.target.value);
+                    setCompPage(1);
+                  }}
+                  placeholder="Search Order #, subject, buyer, or seller..."
+                  className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <Dropdown
+                value={compStatusFilter}
+                onChange={(v) => {
+                  setCompStatusFilter(v);
+                  setCompPage(1);
+                }}
+                options={[
+                  { label: "All Statuses", value: "all" },
+                  { label: "Open", value: "open" },
+                  { label: "Investigating", value: "investigating" },
+                  { label: "Resolved", value: "resolved" },
+                  { label: "Rejected", value: "rejected" },
+                ]}
+              />
+            </div>
+
+            <Table
+              columns={[
+                {
+                  key: "subject",
+                  header: "Complaint",
+                  render: (c) => (
+                    <div>
+                      <p className="font-semibold text-slate-900">
+                        #{c.id} — {c.subject}
+                      </p>
+                      <p className="text-xs text-slate-500">Order #{c.order_id} (${c.order_total.toFixed(2)})</p>
+                    </div>
+                  ),
+                },
+                {
+                  key: "parties",
+                  header: "Buyer / Seller",
+                  render: (c) => (
+                    <div className="text-xs">
+                      <p className="font-semibold text-slate-900">Buyer: {c.buyer_name}</p>
+                      <p className="text-slate-500">Seller: {c.seller_name}</p>
+                    </div>
+                  ),
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  render: (c) => (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                        c.status === "resolved"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : c.status === "rejected"
+                          ? "bg-rose-50 text-rose-700"
+                          : "bg-amber-50 text-amber-700"
+                      }`}
+                    >
+                      {c.status}
+                    </span>
+                  ),
+                },
+                {
+                  key: "actions",
+                  header: "Actions",
+                  render: (c) => (
+                    <ActionMenu
+                      items={[
+                        { label: "View Details", onClick: () => setViewingComplaint(c) },
+                        {
+                          label: "Update Resolution",
+                          onClick: () => {
+                            setResolvingComplaint(c);
+                            setResStatus(c.status);
+                            setResNote(c.admin_note);
+                          },
+                        },
+                        ...(c.seller_id
+                          ? [
+                              {
+                                label: "Contact Seller",
+                                onClick: () => {
+                                  setContactingComplaint(c);
+                                  setSellerMsg("");
+                                  setSellerMsgErr("");
+                                },
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  ),
+                },
+              ]}
+              data={pagedComplaints}
+              keyExtractor={(c) => c.id}
+              emptyText="No customer complaints."
+            />
+            <Pagination page={compPage} totalPages={totalCompPages} onPageChange={setCompPage} />
+          </div>
+        </Card>
+      )}
+
+      {activeTab === "messages" && (
+        <Card>
+          <CardHeader title="Seller &amp; Support Messages" subtitle="View replies from sellers and follow up on complaints" />
+          <div className="p-4">
+            {threads.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">
+                No message threads yet. Use Contact Seller on a complaint to start a thread.
+              </p>
+            ) : (
+              <div className="grid min-h-[420px] grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 md:grid-cols-3">
+                <div className="border-r border-slate-200 bg-slate-50 p-3 space-y-1.5">
+                  {threads.map((t) => (
+                    <button
+                      key={t.other_user_id}
+                      type="button"
+                      onClick={() => setActiveThreadUserId(t.other_user_id)}
+                      className={`w-full rounded-xl p-3 text-left transition ${
+                        activeThreadUserId === t.other_user_id
+                          ? "bg-[#5B21B6] text-white"
+                          : "bg-white hover:bg-slate-100"
+                      }`}
+                    >
+                      <p className="text-xs font-bold">{t.other_user_name}</p>
+                      <p className={`truncate text-[11px] ${activeThreadUserId === t.other_user_id ? "text-violet-100" : "text-slate-500"}`}>
+                        {t.last_message}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-col md:col-span-2">
+                  <div className="flex-1 space-y-2.5 overflow-y-auto p-4 max-h-80">
+                    {threadMessages.map((m) => {
+                      const mine = m.sender_id === user.id;
+                      return (
+                        <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                          <div
+                            className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-xs ${
+                              mine ? "bg-[#5B21B6] text-white" : "bg-slate-100 text-slate-900"
+                            }`}
+                          >
+                            {m.content}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <form noValidate onSubmit={handleSendAdminMessage} className="flex gap-2 border-t border-slate-200 p-3">
+                    <input
+                      type="text"
+                      value={chatDraft}
+                      onChange={(e) => setChatDraft(e.target.value)}
+                      placeholder="Reply to seller..."
+                      className="flex-1 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-xs focus:border-[#5B21B6] focus:bg-white focus:outline-none"
+                    />
+                    <Button type="submit" size="sm" disabled={!chatDraft.trim()}>
+                      Send
+                    </Button>
+                  </form>
+                </div>
+              </div>
+            )}
           </div>
         </Card>
       )}
@@ -1367,6 +1673,110 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Complaint Details Modal */}
+      <Modal open={Boolean(viewingComplaint)} onClose={() => setViewingComplaint(null)} title={`Complaint #${viewingComplaint?.id || ""}`}>
+        {viewingComplaint && (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
+              <div>
+                <p className="text-slate-500">Order</p>
+                <p className="font-bold text-slate-900">
+                  Order #{viewingComplaint.order_id} (${viewingComplaint.order_total.toFixed(2)})
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Status</p>
+                <p className="font-bold uppercase text-[#5B21B6]">{viewingComplaint.status}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Buyer</p>
+                <p className="font-semibold text-slate-900">{viewingComplaint.buyer_name}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Seller</p>
+                <p className="font-semibold text-slate-900">{viewingComplaint.seller_name}</p>
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Subject</p>
+              <p className="mt-1 font-bold text-slate-900">{viewingComplaint.subject}</p>
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Description</p>
+              <p className="mt-1 text-slate-700">{viewingComplaint.description}</p>
+            </div>
+            {viewingComplaint.admin_note && (
+              <div className="rounded-xl bg-violet-50 p-3 text-xs text-slate-800">
+                <span className="font-bold text-[#5B21B6]">Resolution Note: </span>
+                {viewingComplaint.admin_note}
+              </div>
+            )}
+            <div className="flex justify-end">
+              <Button type="button" variant="outline" onClick={() => setViewingComplaint(null)}>Close</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Update Complaint Resolution Modal */}
+      <Modal
+        open={Boolean(resolvingComplaint)}
+        onClose={() => setResolvingComplaint(null)}
+        title={`Update Resolution — Complaint #${resolvingComplaint?.id || ""}`}
+      >
+        <form noValidate onSubmit={handleSaveResolution} className="space-y-4">
+          <Dropdown
+            label="Resolution Status"
+            fullWidth
+            value={resStatus}
+            onChange={(v) => setResStatus(v as Complaint["status"])}
+            options={[
+              { label: "Open", value: "open" },
+              { label: "Investigating", value: "investigating" },
+              { label: "Resolved", value: "resolved" },
+              { label: "Rejected", value: "rejected" },
+            ]}
+          />
+          <Textarea
+            label="Resolution Note (visible to buyer)"
+            rows={3}
+            value={resNote}
+            onChange={(e) => setResNote(e.target.value)}
+            placeholder="Explain the action taken or refund/replacement details..."
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setResolvingComplaint(null)}>Cancel</Button>
+            <Button type="submit">Save Resolution</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Contact Seller About Complaint Modal */}
+      <Modal
+        open={Boolean(contactingComplaint)}
+        onClose={() => setContactingComplaint(null)}
+        title={`Contact Seller — ${contactingComplaint?.seller_name || ""}`}
+      >
+        <form noValidate onSubmit={handleContactSeller} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Regarding <span className="font-bold">Order #{contactingComplaint?.order_id}</span> ({contactingComplaint?.subject}).
+            This sends a direct message &amp; notification to the seller.
+          </p>
+          <Textarea
+            label="Message to Seller"
+            rows={4}
+            value={sellerMsg}
+            error={sellerMsgErr}
+            onChange={(e) => setSellerMsg(e.target.value)}
+            placeholder="Ask the seller to clarify, replace, or issue a refund..."
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setContactingComplaint(null)}>Cancel</Button>
+            <Button type="submit">Send to Seller</Button>
+          </div>
+        </form>
       </Modal>
 
       {/* Confirmation Modals */}

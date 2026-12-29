@@ -85,6 +85,23 @@ export interface NotificationItem {
   created_at: string;
 }
 
+export interface Complaint {
+  id: number;
+  order_id: number;
+  buyer_id: number;
+  buyer_name: string;
+  buyer_email: string;
+  seller_id?: number | null;
+  seller_name: string;
+  order_total: number;
+  subject: string;
+  description: string;
+  status: "open" | "investigating" | "resolved" | "rejected";
+  admin_note: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},

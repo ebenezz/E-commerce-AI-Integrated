@@ -13,7 +13,7 @@ if str(REPO_ROOT) not in sys.path:
 from app.core.config import get_settings  # noqa: E402
 from app.db.database import Base, SessionLocal, engine  # noqa: E402
 from app.db.models import Product  # noqa: E402
-from app.routers import admin, ai, auth, messages, ml, notifications, orders, products, reviews  # noqa: E402
+from app.routers import admin, ai, auth, complaints, messages, ml, notifications, orders, products, reviews  # noqa: E402
 from models.predictor import ml_predictor  # noqa: E402
 
 settings = get_settings()
@@ -60,6 +60,7 @@ app.include_router(reviews.my_reviews_router)
 app.include_router(messages.router)
 app.include_router(ai.router)
 app.include_router(admin.router)
+app.include_router(complaints.router)
 
 UPLOADS_DIR = Path(__file__).resolve().parents[1] / "uploads"
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
