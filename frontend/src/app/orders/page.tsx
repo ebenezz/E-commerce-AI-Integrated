@@ -4,8 +4,112 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch, Order } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
+import { Button, Card } from "@/components/ui";
 
-const STEPS = ["pending", "confirmed", "shipped", "delivered"];
+const STEPS = [
+  { key: "pending", label: "Order Placed", desc: "Awaiting confirmation" },
+  { key: "confirmed", label: "Confirmed", desc: "Seller is preparing" },
+  { key: "shipped", label: "Shipped", desc: "Out for delivery" },
+  { key: "delivered", label: "Delivered", desc: "Completed" },
+];
+
+function OrderProgressTracker({ status }: Readonly<{ status: Order["status"] }>) {
+  if (status === "cancelled") {
+    return (
+      <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+        This order was cancelled.
+      </div>
+    );
+  }
+
+  const currentIdx = Math.max(0, STEPS.findIndex((s) => s.key === status));
+  const progressPct = (currentIdx / (STEPS.length - 1)) * 100;
+
+  return (
+    <div className="py-2">
+      {/* Desktop / Tablet Horizontal Connected Stepper */}
+      <div className="relative hidden sm:block">
+        <div className="absolute left-6 right-6 top-4 h-1 rounded-full bg-slate-200">
+          <div
+            className="h-full rounded-full bg-[#5B21B6] transition-all duration-500"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+
+        <div className="relative grid grid-cols-4 gap-2">
+          {STEPS.map((step, idx) => {
+            const done = idx < currentIdx;
+            const active = idx === currentIdx;
+            return (
+              <div key={step.key} className="flex flex-col items-center text-center">
+                <div
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold transition ${
+                    done
+                      ? "border-[#5B21B6] bg-[#5B21B6] text-white"
+                      : active
+                      ? "border-[#5B21B6] bg-white text-[#5B21B6] ring-4 ring-violet-100"
+                      : "border-slate-200 bg-white text-slate-400"
+                  }`}
+                >
+                  {done ? (
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                  ) : (
+                    idx + 1
+                  )}
+                </div>
+                <p
+                  className={`mt-2 text-xs font-bold ${
+                    done || active ? "text-slate-900" : "text-slate-400"
+                  }`}
+                >
+                  {step.label}
+                </p>
+                <p className="text-[11px] text-slate-500">{step.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mobile Vertical Connected Timeline */}
+      <div className="space-y-0 sm:hidden">
+        {STEPS.map((step, idx) => {
+          const done = idx < currentIdx;
+          const active = idx === currentIdx;
+          const isLast = idx === STEPS.length - 1;
+          return (
+            <div key={step.key} className="flex gap-3">
+              <div className="flex flex-col items-center">
+                <div
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-[11px] font-bold ${
+                    done
+                      ? "border-[#5B21B6] bg-[#5B21B6] text-white"
+                      : active
+                      ? "border-[#5B21B6] bg-white text-[#5B21B6] ring-4 ring-violet-100"
+                      : "border-slate-200 bg-white text-slate-400"
+                  }`}
+                >
+                  {done ? "✓" : idx + 1}
+                </div>
+                {!isLast && (
+                  <div className={`my-1 h-6 w-0.5 ${done ? "bg-[#5B21B6]" : "bg-slate-200"}`} />
+                )}
+              </div>
+              <div className="pb-3">
+                <p className={`text-xs font-bold ${done || active ? "text-slate-900" : "text-slate-400"}`}>
+                  {step.label}
+                </p>
+                <p className="text-[11px] text-slate-500">{step.desc}</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export default function OrdersPage() {
   const { token, ready } = useApp();
@@ -23,17 +127,14 @@ export default function OrdersPage() {
       .finally(() => setLoading(false));
   }, [ready, token]);
 
-  if (!ready || loading) return <div className="mx-auto max-w-5xl p-8 text-slate-500">Loading orders...</div>;
+  if (!ready || loading) return <div className="w-full p-8 text-slate-500">Loading orders...</div>;
 
   if (!token) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
         <h1 className="text-2xl font-bold text-slate-900">Sign in to view your orders</h1>
-        <Link
-          href="/login"
-          className="mt-4 inline-block rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white"
-        >
-          Sign In
+        <Link href="/login" className="mt-4 inline-block">
+          <Button>Sign In</Button>
         </Link>
       </div>
     );
@@ -41,58 +142,73 @@ export default function OrdersPage() {
 
   return (
     <div className="w-full px-4 py-8 space-y-6 sm:px-8 lg:px-12">
-      <h1 className="text-2xl font-bold text-slate-900">Order Tracking</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900">Track Your Orders</h1>
+          <p className="text-xs text-slate-500">
+            {orders.length} {orders.length === 1 ? "order" : "orders"} found
+          </p>
+        </div>
+        <Link href="/marketplace">
+          <Button variant="outline" size="sm">Shop More</Button>
+        </Link>
+      </div>
 
       {orders.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">
+        <Card className="p-10 text-center text-sm text-slate-500">
           No orders yet.
-        </div>
+        </Card>
       ) : (
-        <div className="space-y-4">
-          {orders.map((order) => {
-            const stepIdx = STEPS.indexOf(order.status);
-            return (
-              <div key={order.id} className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div>
-                    <span className="font-bold text-slate-900">Order #{order.id}</span>
-                    <span className="ml-3 text-xs text-slate-500">Ship to: {order.shipping_address}</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold uppercase text-[#5B21B6]">
+        <div className="space-y-5">
+          {orders.map((order) => (
+            <Card key={order.id} className="p-5 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-base font-extrabold text-slate-900">Order #{order.id}</span>
+                    <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#5B21B6]">
                       {order.status}
                     </span>
-                    <span className="font-bold text-slate-900">${order.total_amount.toFixed(2)}</span>
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-emerald-700">
+                      {order.payment_status}
+                    </span>
                   </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Ship to: {order.shipping_address} • Placed {new Date(order.created_at).toLocaleDateString()}
+                  </p>
                 </div>
 
-                {/* Progress Bar */}
-                <div className="grid grid-cols-4 gap-2 text-center text-xs">
-                  {STEPS.map((s, idx) => (
-                    <div
-                      key={s}
-                      className={`rounded-full py-1.5 font-semibold capitalize ${
-                        idx <= stepIdx ? "bg-[#5B21B6] text-white" : "bg-slate-100 text-slate-400"
-                      }`}
-                    >
-                      {s}
-                    </div>
-                  ))}
-                </div>
-
-                <ul className="space-y-1 text-sm text-slate-700">
-                  {order.items.map((item) => (
-                    <li key={item.id} className="flex justify-between">
-                      <span>
-                        {item.quantity}× {item.product_title}
-                      </span>
-                      <span className="font-medium">${(item.unit_price * item.quantity).toFixed(2)}</span>
-                    </li>
-                  ))}
-                </ul>
+                <span className="text-lg font-extrabold text-slate-900">${order.total_amount.toFixed(2)}</span>
               </div>
-            );
-          })}
+
+              <OrderProgressTracker status={order.status} />
+
+              <div className="rounded-xl bg-slate-50 p-3.5 space-y-2.5">
+                {order.items.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-3 text-sm">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {item.image_url && (
+                        <img
+                          src={item.image_url}
+                          alt={item.product_title}
+                          className="h-10 w-10 rounded-lg object-cover"
+                        />
+                      )}
+                      <Link
+                        href={`/products/${item.product_id}`}
+                        className="truncate font-medium text-slate-800 hover:text-[#5B21B6]"
+                      >
+                        {item.quantity}× {item.product_title}
+                      </Link>
+                    </div>
+                    <span className="shrink-0 font-semibold text-slate-900">
+                      ${(item.unit_price * item.quantity).toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ))}
         </div>
       )}
     </div>
