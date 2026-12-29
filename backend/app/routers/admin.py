@@ -1,11 +1,12 @@
-from typing import Annotated
+from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
-from app.core.security import require_roles
+from app.core.security import hash_password, require_roles
 from app.db.database import get_db
-from app.db.models import Product, User, UserRole
+from app.db.models import Notification, Product, User, UserRole
 from app.routers.products import get_active_product_items, serialize_product
 from app.schemas.schemas import ProductOut, UserOut
 from models.predictor import ml_predictor
@@ -13,13 +14,112 @@ from models.predictor import ml_predictor
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
+class AdminUserCreate(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=6, max_length=100)
+    role: UserRole = UserRole.BUYER
+    store_name: Optional[str] = None
+
+
+class AdminUserUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    role: Optional[UserRole] = None
+    store_name: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
 @router.get("/users", response_model=list[UserOut])
 def list_users(
     _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
     db: Annotated[Session, Depends(get_db)],
+    role: Optional[UserRole] = None,
+    search: Optional[str] = None,
 ):
-    users = db.query(User).order_by(User.created_at.desc()).all()
+    query = db.query(User)
+    if role is not None:
+        query = query.filter(User.role == role)
+    if search:
+        like = f"%{search.strip()}%"
+        query = query.filter((User.full_name.ilike(like)) | (User.email.ilike(like)))
+    users = query.order_by(User.created_at.desc()).all()
     return [UserOut.model_validate(u) for u in users]
+
+
+@router.post(
+    "/users",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"description": "Email already registered"}},
+)
+def create_user(
+    payload: AdminUserCreate,
+    _: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    existing = db.query(User).filter(User.email == payload.email.lower()).first()
+    if existing:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered")
+
+    user = User(
+        email=payload.email.lower(),
+        full_name=payload.full_name.strip(),
+        password_hash=hash_password(payload.password),
+        role=payload.role,
+        store_name=payload.store_name.strip() if payload.role == UserRole.SELLER and payload.store_name else None,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    db.add(
+        Notification(
+            user_id=user.id,
+            title="Account Created",
+            body=f"Your {user.role.value} account was created by an administrator.",
+        )
+    )
+    db.commit()
+    return UserOut.model_validate(user)
+
+
+@router.patch(
+    "/users/{user_id}",
+    response_model=UserOut,
+    responses={
+        400: {"description": "Cannot demote or deactivate own admin account"},
+        404: {"description": "User not found"},
+    },
+)
+def update_user(
+    user_id: int,
+    payload: AdminUserUpdate,
+    admin_user: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user_id == admin_user.id:
+        if payload.is_active is False:
+            raise HTTPException(status_code=400, detail="Cannot deactivate your own admin account")
+        if payload.role is not None and payload.role != UserRole.ADMIN:
+            raise HTTPException(status_code=400, detail="Cannot demote your own admin account")
+
+    if payload.full_name is not None:
+        setattr(user, "full_name", payload.full_name.strip())
+    if payload.role is not None:
+        setattr(user, "role", payload.role)
+        if payload.role != UserRole.SELLER:
+            setattr(user, "store_name", None)
+    if payload.store_name is not None and (payload.role or user.role) == UserRole.SELLER:
+        setattr(user, "store_name", payload.store_name.strip() or None)
+    if payload.is_active is not None:
+        setattr(user, "is_active", payload.is_active)
+
+    db.commit()
+    db.refresh(user)
+    return UserOut.model_validate(user)
 
 
 @router.patch(
@@ -41,6 +141,28 @@ def toggle_user_active(
     db.commit()
     db.refresh(user)
     return UserOut.model_validate(user)
+
+
+@router.delete(
+    "/users/{user_id}",
+    responses={
+        400: {"description": "Cannot delete own admin account"},
+        404: {"description": "User not found"},
+    },
+)
+def delete_user(
+    user_id: int,
+    admin_user: Annotated[User, Depends(require_roles(UserRole.ADMIN))],
+    db: Annotated[Session, Depends(get_db)],
+):
+    if user_id == admin_user.id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own admin account")
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    db.delete(user)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/products", response_model=list[ProductOut])
