@@ -5,6 +5,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 from models.train import (
     PRICE_MODEL_PATH,
     RECOMMENDER_PATH,
+    encode_texts,
     train_price_model,
     train_recommender_from_items,
 )
@@ -53,21 +54,37 @@ class MLPredictor:
     def smart_search(self, query: str, limit: int = 12) -> list[tuple[int, float]]:
         if self._recommender is None:
             self.reload_models()
-        if not self._recommender or self._recommender["matrix"] is None or not query.strip():
+        if not self._recommender or not query.strip():
             return []
 
-        vectorizer = self._recommender["vectorizer"]
-        matrix = self._recommender["matrix"]
         product_ids = self._recommender["product_ids"]
+        if not product_ids:
+            return []
 
-        q_vec = vectorizer.transform([query])
-        scores = cosine_similarity(q_vec, matrix).flatten()
+        embeddings = self._recommender.get("embeddings")
+        vectorizer = self._recommender.get("vectorizer")
+        matrix = self._recommender.get("matrix")
+
+        q_emb = encode_texts([query]) if embeddings is not None else None
+        tfidf_scores = (
+            cosine_similarity(vectorizer.transform([query]), matrix).flatten()
+            if vectorizer is not None and matrix is not None
+            else np.zeros(len(product_ids), dtype=float)
+        )
+
+        if q_emb is not None and embeddings is not None:
+            sem_scores = (embeddings @ q_emb[0]).flatten()
+            scores = 0.85 * sem_scores + 0.15 * tfidf_scores
+            threshold = 0.45
+        else:
+            scores = tfidf_scores
+            threshold = 0.01
+
         ranked_idx = np.argsort(scores)[::-1]
-
         results: list[tuple[int, float]] = []
         for idx in ranked_idx:
             score = float(scores[idx])
-            if score > 0.01:
+            if score >= threshold:
                 results.append((product_ids[idx], round(score, 4)))
             if len(results) >= limit:
                 break
@@ -76,7 +93,7 @@ class MLPredictor:
     def similar_products(self, product_id: int, limit: int = 4) -> list[tuple[int, float]]:
         if self._recommender is None:
             self.reload_models()
-        if not self._recommender or self._recommender["matrix"] is None:
+        if not self._recommender:
             return []
 
         product_ids = self._recommender["product_ids"]
@@ -84,10 +101,23 @@ class MLPredictor:
             return []
 
         idx = product_ids.index(product_id)
-        matrix = self._recommender["matrix"]
-        scores = cosine_similarity(matrix[idx], matrix).flatten()
-        ranked_idx = np.argsort(scores)[::-1]
+        embeddings = self._recommender.get("embeddings")
+        matrix = self._recommender.get("matrix")
 
+        tfidf_scores = (
+            cosine_similarity(matrix[idx], matrix).flatten()
+            if matrix is not None
+            else np.zeros(len(product_ids), dtype=float)
+        )
+        if embeddings is not None:
+            sem_scores = (embeddings @ embeddings[idx]).flatten()
+            scores = 0.85 * sem_scores + 0.15 * tfidf_scores
+        elif matrix is not None:
+            scores = tfidf_scores
+        else:
+            return []
+
+        ranked_idx = np.argsort(scores)[::-1]
         results: list[tuple[int, float]] = []
         for i in ranked_idx:
             pid = product_ids[i]
@@ -106,17 +136,32 @@ class MLPredictor:
     ) -> list[tuple[int, float, str]]:
         if self._recommender is None:
             self.reload_models()
-        if not self._recommender or self._recommender["matrix"] is None:
+        if not self._recommender:
             return [(pid, 1.0, "Popular pick") for pid in fallback_ids[:limit]]
 
         product_ids = self._recommender["product_ids"]
-        matrix = self._recommender["matrix"]
+        embeddings = self._recommender.get("embeddings")
+        matrix = self._recommender.get("matrix")
         valid_bought = [pid for pid in bought_ids if pid in product_ids]
 
-        if valid_bought:
+        if valid_bought and (embeddings is not None or matrix is not None):
             indices = [product_ids.index(pid) for pid in valid_bought]
-            user_profile = np.asarray(matrix[indices].mean(axis=0))
-            scores = cosine_similarity(user_profile, matrix).flatten()
+            if embeddings is not None:
+                user_emb = embeddings[indices].mean(axis=0)
+                norm = np.linalg.norm(user_emb)
+                if norm > 0:
+                    user_emb = user_emb / norm
+                sem_scores = (embeddings @ user_emb).flatten()
+                tfidf_scores = (
+                    cosine_similarity(np.asarray(matrix[indices].mean(axis=0)), matrix).flatten()
+                    if matrix is not None
+                    else np.zeros(len(product_ids), dtype=float)
+                )
+                scores = 0.85 * sem_scores + 0.15 * tfidf_scores
+            else:
+                user_profile = np.asarray(matrix[indices].mean(axis=0))
+                scores = cosine_similarity(user_profile, matrix).flatten()
+
             ranked_idx = np.argsort(scores)[::-1]
             results: list[tuple[int, float, str]] = []
             for i in ranked_idx:
