@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiFetch, Order, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import {
+  ActionMenu,
   Button,
   Card,
   CardHeader,
@@ -68,6 +69,7 @@ export default function SellerDashboardPage() {
   const [aiLoading, setAiLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
+  const [pendingOrderUpdate, setPendingOrderUpdate] = useState<{ order: Order; status: string } | null>(null);
 
   useEffect(() => {
     if (ready && user && token && (user.role === "seller" || user.role === "admin")) {
@@ -237,16 +239,22 @@ export default function SellerDashboardPage() {
     },
     {
       key: "status",
-      header: "Fulfillment",
+      header: "Status",
       render: (o) => (
-        <Dropdown
-          value={o.status}
-          onChange={(val) => handleOrderStatus(o.id, val)}
-          options={[
-            { label: "Pending", value: "pending" },
-            { label: "Confirmed", value: "confirmed" },
-            { label: "Shipped", value: "shipped" },
-            { label: "Delivered", value: "delivered" },
+        <span className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-[#5B21B6]">
+          {o.status}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (o) => (
+        <ActionMenu
+          items={[
+            { label: "Mark Confirmed", onClick: () => setPendingOrderUpdate({ order: o, status: "confirmed" }) },
+            { label: "Mark Shipped", onClick: () => setPendingOrderUpdate({ order: o, status: "shipped" }) },
+            { label: "Mark Delivered", onClick: () => setPendingOrderUpdate({ order: o, status: "delivered" }) },
           ]}
         />
       ),
@@ -599,6 +607,37 @@ export default function SellerDashboardPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(pendingOrderUpdate)}
+        onClose={() => setPendingOrderUpdate(null)}
+        title="Confirm Order Update"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Update Order <span className="font-bold text-slate-900">#{pendingOrderUpdate?.order.id}</span> to{" "}
+            <span className="font-bold uppercase text-[#5B21B6]">{pendingOrderUpdate?.status}</span>?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setPendingOrderUpdate(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={async () => {
+                if (pendingOrderUpdate) {
+                  await handleOrderStatus(pendingOrderUpdate.order.id, pendingOrderUpdate.status);
+                  setMsg(`Order #${pendingOrderUpdate.order.id} marked as ${pendingOrderUpdate.status}.`);
+                  setPendingOrderUpdate(null);
+                }
+              }}
+            >
+              Confirm
+            </Button>
+          </div>
+        </div>
       </Modal>
     </DashboardShell>
   );

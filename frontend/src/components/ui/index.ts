@@ -1,3 +1,5 @@
+export { ActionMenu } from "./ActionMenu";
+export type { ActionMenuItem } from "./ActionMenu";
 export { Button } from "./Button";
 export { Card, CardHeader, StatCard } from "./Card";
 export { DashboardShell } from "./DashboardShell";

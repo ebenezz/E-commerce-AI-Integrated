@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiFetch, Order, Product, User, UserRole } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import {
+  ActionMenu,
   Button,
   Card,
   CardHeader,
@@ -236,9 +237,13 @@ export default function AdminDashboardPage() {
   const [bcErrors, setBcErrors] = useState<Record<string, string>>({});
   const [sendingBc, setSendingBc] = useState(false);
 
-  // Delete modals
+  // Action confirmation modals
+  const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [togglingUser, setTogglingUser] = useState<User | null>(null);
+  const [togglingProduct, setTogglingProduct] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [deletingReview, setDeletingReview] = useState<AdminReview | null>(null);
+  const [pendingOrderUpdate, setPendingOrderUpdate] = useState<{ order: Order; status: string } | null>(null);
 
   // Create User Modal
   const [showCreateUser, setShowCreateUser] = useState(false);
@@ -257,8 +262,7 @@ export default function AdminDashboardPage() {
   const [editStore, setEditStore] = useState("");
   const [editActive, setEditActive] = useState("true");
 
-  // Delete Confirmation Modal
-  const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  // (replaced by togglingUser confirmation modal)
 
   useEffect(() => {
     if (!ready) return;
@@ -585,17 +589,16 @@ export default function AdminDashboardPage() {
         u.id === user.id ? (
           <span className="text-xs text-slate-400">Current Admin</span>
         ) : (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant="outline" onClick={() => openEditUser(u)}>
-              Edit
-            </Button>
-            <Button size="sm" variant={u.is_active ? "outline" : "secondary"} onClick={() => toggleUser(u.id)}>
-              {u.is_active ? "Suspend" : "Activate"}
-            </Button>
-            <Button size="sm" variant="danger" onClick={() => setDeletingUser(u)}>
-              Delete
-            </Button>
-          </div>
+          <ActionMenu
+            items={[
+              { label: "Edit User", onClick: () => openEditUser(u) },
+              {
+                label: u.is_active ? "Suspend User" : "Activate User",
+                onClick: () => setTogglingUser(u),
+              },
+              { label: "Delete User", onClick: () => setDeletingUser(u), danger: true },
+            ]}
+          />
         ),
     },
   ];
@@ -616,20 +619,30 @@ export default function AdminDashboardPage() {
     { key: "price", header: "Price", render: (p) => <span className="font-bold">${p.price.toFixed(2)}</span> },
     {
       key: "status",
+      header: "Visibility",
+      render: (p) => (
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            p.is_active ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+          }`}
+        >
+          {p.is_active ? "Visible" : "Hidden"}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
       header: "Actions",
       render: (p) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="sm"
-            variant={p.is_active ? "outline" : "secondary"}
-            onClick={() => toggleProduct(p.id)}
-          >
-            {p.is_active ? "Visible" : "Hidden"}
-          </Button>
-          <Button size="sm" variant="danger" onClick={() => setDeletingProduct(p)}>
-            Delete
-          </Button>
-        </div>
+        <ActionMenu
+          items={[
+            {
+              label: p.is_active ? "Hide Listing" : "Make Visible",
+              onClick: () => setTogglingProduct(p),
+            },
+            { label: "Delete Listing", onClick: () => setDeletingProduct(p), danger: true },
+          ]}
+        />
       ),
     },
   ];
@@ -653,7 +666,9 @@ export default function AdminDashboardPage() {
       render: (o) => (
         <Dropdown
           value={o.status}
-          onChange={(val) => handleOrderStatus(o.id, val)}
+          onChange={(val) => {
+            if (val !== o.status) setPendingOrderUpdate({ order: o, status: val });
+          }}
           options={[
             { label: "Pending", value: "pending" },
             { label: "Confirmed", value: "confirmed" },
@@ -1013,11 +1028,13 @@ export default function AdminDashboardPage() {
                 },
                 {
                   key: "action",
-                  header: "Action",
+                  header: "Actions",
                   render: (r) => (
-                    <Button size="sm" variant="danger" onClick={() => setDeletingReview(r)}>
-                      Delete
-                    </Button>
+                    <ActionMenu
+                      items={[
+                        { label: "Delete Review", onClick: () => setDeletingReview(r), danger: true },
+                      ]}
+                    />
                   ),
                 },
               ]}
@@ -1228,6 +1245,100 @@ export default function AdminDashboardPage() {
             </Button>
             <Button type="button" variant="danger" onClick={handleConfirmDeleteReview}>
               Delete Review
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(togglingUser)}
+        onClose={() => setTogglingUser(null)}
+        title={togglingUser?.is_active ? "Suspend User" : "Activate User"}
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Are you sure you want to {togglingUser?.is_active ? "suspend" : "activate"}{" "}
+            <span className="font-bold text-slate-900">{togglingUser?.full_name}</span>?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setTogglingUser(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant={togglingUser?.is_active ? "danger" : "primary"}
+              onClick={async () => {
+                if (togglingUser) {
+                  await toggleUser(togglingUser.id);
+                  setFeedback(`${togglingUser.is_active ? "Suspended" : "Activated"} ${togglingUser.email}.`);
+                  setTogglingUser(null);
+                }
+              }}
+            >
+              Confirm
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(togglingProduct)}
+        onClose={() => setTogglingProduct(null)}
+        title={togglingProduct?.is_active ? "Hide Listing" : "Make Listing Visible"}
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            {togglingProduct?.is_active ? "Hide" : "Show"}{" "}
+            <span className="font-bold text-slate-900">{togglingProduct?.title}</span> on the marketplace?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setTogglingProduct(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={async () => {
+                if (togglingProduct) {
+                  await toggleProduct(togglingProduct.id);
+                  setFeedback(`Updated visibility for "${togglingProduct.title}".`);
+                  setTogglingProduct(null);
+                }
+              }}
+            >
+              Confirm
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(pendingOrderUpdate)}
+        onClose={() => setPendingOrderUpdate(null)}
+        title="Update Order Status"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Change Order <span className="font-bold text-slate-900">#{pendingOrderUpdate?.order.id}</span> status to{" "}
+            <span className="font-bold uppercase text-[#5B21B6]">{pendingOrderUpdate?.status}</span>?
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setPendingOrderUpdate(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={async () => {
+                if (pendingOrderUpdate) {
+                  await handleOrderStatus(pendingOrderUpdate.order.id, pendingOrderUpdate.status);
+                  setFeedback(`Order #${pendingOrderUpdate.order.id} updated to ${pendingOrderUpdate.status}.`);
+                  setPendingOrderUpdate(null);
+                }
+              }}
+            >
+              Confirm Update
             </Button>
           </div>
         </div>
