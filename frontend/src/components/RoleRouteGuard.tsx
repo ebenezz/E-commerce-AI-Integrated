@@ -11,6 +11,7 @@ const BUYER_ALLOWED_PREFIXES = [
   "/cart",
   "/checkout",
   "/orders",
+  "/profile",
   "/reviews",
   "/messages",
   "/login",

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { apiFetch, Order, Product, User, UserRole } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
+import { ProfilePanel } from "@/components/ProfilePanel";
 import {
   ActionMenu,
   Button,
@@ -695,6 +696,7 @@ export default function AdminDashboardPage() {
         { id: "orders", label: "All Orders", badge: orders.length },
         { id: "reviews", label: "Reviews Moderation", badge: reviews.length },
         { id: "broadcast", label: "Broadcast Notifications" },
+        { id: "profile", label: "Profile & Security" },
       ]}
       headerAction={
         activeTab === "users" ? (
@@ -1095,6 +1097,8 @@ export default function AdminDashboardPage() {
           </form>
         </Card>
       )}
+
+      {activeTab === "profile" && <ProfilePanel />}
 
       {/* Create User Modal */}
       <Modal open={showCreateUser} onClose={() => setShowCreateUser(false)} title="Create New User">

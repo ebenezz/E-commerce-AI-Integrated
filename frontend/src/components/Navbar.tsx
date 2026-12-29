@@ -175,9 +175,18 @@ function NavbarContent() {
 
           {user ? (
             <div className="flex items-center gap-2">
-              <span className="hidden rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-[#5B21B6] sm:inline">
-                {user.full_name}
-              </span>
+              {user.role === "buyer" ? (
+                <Link
+                  href="/profile"
+                  className="hidden rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-[#5B21B6] hover:bg-violet-100 transition sm:inline"
+                >
+                  {user.full_name}
+                </Link>
+              ) : (
+                <span className="hidden rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-[#5B21B6] sm:inline">
+                  {user.full_name}
+                </span>
+              )}
               <Button variant="outline" size="sm" onClick={logout}>
                 Logout
               </Button>

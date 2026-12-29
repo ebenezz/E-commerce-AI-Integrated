@@ -4,19 +4,26 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
+import { apiFetch } from "@/lib/api";
 import { Button, Dropdown, Input, ShieldIcon, SparklesIcon, TruckIcon } from "@/components/ui";
 
 export default function LoginPage() {
   const { login, register } = useApp();
   const router = useRouter();
 
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState("");
   const [role, setRole] = useState<"buyer" | "seller">("buyer");
   const [storeName, setStoreName] = useState("");
+
+  // Forgot / Reset Password state
+  const [resetToken, setResetToken] = useState("");
+  const [resetStep, setResetStep] = useState<"request" | "confirm">("request");
+  const [newResetPassword, setNewResetPassword] = useState("");
+  const [infoMsg, setInfoMsg] = useState("");
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -62,6 +69,56 @@ export default function LoginPage() {
       else router.push("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setInfoMsg("");
+    if (resetStep === "request") {
+      if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        setFieldErrors({ email: "Please enter a valid email address." });
+        return;
+      }
+      setFieldErrors({});
+      setLoading(true);
+      try {
+        const res = await apiFetch<{ ok: boolean; message: string; reset_token?: string }>(
+          "/api/auth/forgot-password",
+          { method: "POST", body: JSON.stringify({ email: email.trim() }) }
+        );
+        if (res.reset_token) setResetToken(res.reset_token);
+        setInfoMsg(res.message);
+        setResetStep("confirm");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not request reset");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    const errs: Record<string, string> = {};
+    if (!resetToken.trim()) errs.resetToken = "Reset token is required.";
+    if (newResetPassword.length < 6) errs.newResetPassword = "Password must be at least 6 characters.";
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setLoading(true);
+    try {
+      await apiFetch("/api/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ token: resetToken.trim(), new_password: newResetPassword }),
+      });
+      setMode("login");
+      setResetStep("request");
+      setNewResetPassword("");
+      setInfoMsg("Password reset successfully! Please sign in with your new password.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid or expired reset token");
     } finally {
       setLoading(false);
     }
@@ -142,43 +199,59 @@ export default function LoginPage() {
           <div className="mx-auto w-full max-w-md space-y-6">
             <div>
               <h2 className="text-2xl font-extrabold text-slate-900">
-                {mode === "login" ? "Welcome back" : "Create your account"}
+                {mode === "login"
+                  ? "Welcome back"
+                  : mode === "register"
+                  ? "Create your account"
+                  : "Reset your password"}
               </h2>
               <p className="mt-1 text-xs text-slate-500">
                 {mode === "login"
                   ? "Enter your credentials or use a 1-click demo account below."
-                  : "Join ShopAI as a buyer or launch your store as a seller."}
+                  : mode === "register"
+                  ? "Join ShopAI as a buyer or launch your store as a seller."
+                  : "Request a reset token and set a new password."}
               </p>
             </div>
 
-            <div className="flex rounded-full bg-slate-100 p-1 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("login");
-                  setFieldErrors({});
-                  setError("");
-                }}
-                className={`flex-1 rounded-full py-2.5 transition ${
-                  mode === "login" ? "bg-white text-[#5B21B6] shadow-sm" : "text-slate-600"
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("register");
-                  setFieldErrors({});
-                  setError("");
-                }}
-                className={`flex-1 rounded-full py-2.5 transition ${
-                  mode === "register" ? "bg-white text-[#5B21B6] shadow-sm" : "text-slate-600"
-                }`}
-              >
-                Create Account
-              </button>
-            </div>
+            {mode !== "forgot" && (
+              <div className="flex rounded-full bg-slate-100 p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setFieldErrors({});
+                    setError("");
+                    setInfoMsg("");
+                  }}
+                  className={`flex-1 rounded-full py-2.5 transition ${
+                    mode === "login" ? "bg-white text-[#5B21B6] shadow-sm" : "text-slate-600"
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("register");
+                    setFieldErrors({});
+                    setError("");
+                    setInfoMsg("");
+                  }}
+                  className={`flex-1 rounded-full py-2.5 transition ${
+                    mode === "register" ? "bg-white text-[#5B21B6] shadow-sm" : "text-slate-600"
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+            )}
+
+            {infoMsg && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-700">
+                {infoMsg}
+              </div>
+            )}
 
             {error && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
@@ -186,72 +259,144 @@ export default function LoginPage() {
               </div>
             )}
 
-            <form noValidate onSubmit={handleSubmit} className="space-y-4">
-              {mode === "register" && (
-                <>
+            {mode === "forgot" ? (
+              <form noValidate onSubmit={handleForgotSubmit} className="space-y-4">
+                {resetStep === "request" ? (
                   <Input
-                    label="Full Name"
-                    type="text"
-                    value={fullName}
-                    error={fieldErrors.fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Abebe Kebede"
+                    label="Account Email"
+                    type="email"
+                    value={email}
+                    error={fieldErrors.email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
                   />
-                  <Dropdown
-                    label="Account Type"
-                    fullWidth
-                    value={role}
-                    onChange={(val) => setRole(val as "buyer" | "seller")}
-                    options={[
-                      { label: "Buyer / Customer", value: "buyer" },
-                      { label: "Seller / Vendor", value: "seller" },
-                    ]}
-                  />
-                  {role === "seller" && (
+                ) : (
+                  <>
                     <Input
-                      label="Store Name"
-                      type="text"
-                      value={storeName}
-                      error={fieldErrors.storeName}
-                      onChange={(e) => setStoreName(e.target.value)}
-                      placeholder="My Tech Store"
+                      label="Reset Token"
+                      value={resetToken}
+                      error={fieldErrors.resetToken}
+                      onChange={(e) => setResetToken(e.target.value)}
+                      placeholder="Paste reset token"
                     />
-                  )}
-                </>
-              )}
+                    <Input
+                      label="New Password"
+                      type="password"
+                      value={newResetPassword}
+                      error={fieldErrors.newResetPassword}
+                      onChange={(e) => setNewResetPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                    />
+                  </>
+                )}
 
-              <Input
-                label="Email Address"
-                type="email"
-                value={email}
-                error={fieldErrors.email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-              />
+                <Button type="submit" fullWidth size="lg" disabled={loading}>
+                  {loading
+                    ? "Please wait..."
+                    : resetStep === "request"
+                    ? "Send Reset Token →"
+                    : "Reset Password →"}
+                </Button>
 
-              <div className="relative">
-                <Input
-                  label="Password"
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  error={fieldErrors.password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
-                  className="pr-16"
-                />
                 <button
                   type="button"
-                  onClick={() => setShowPassword((s) => !s)}
-                  className="absolute right-3 top-[30px] text-[11px] font-semibold text-[#5B21B6] hover:underline"
+                  onClick={() => {
+                    setMode("login");
+                    setResetStep("request");
+                    setFieldErrors({});
+                    setError("");
+                  }}
+                  className="w-full text-center text-xs font-semibold text-[#5B21B6] hover:underline"
                 >
-                  {showPassword ? "Hide" : "Show"}
+                  ← Back to Sign In
                 </button>
-              </div>
+              </form>
+            ) : (
+              <form noValidate onSubmit={handleSubmit} className="space-y-4">
+                {mode === "register" && (
+                  <>
+                    <Input
+                      label="Full Name"
+                      type="text"
+                      value={fullName}
+                      error={fieldErrors.fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Abebe Kebede"
+                    />
+                    <Dropdown
+                      label="Account Type"
+                      fullWidth
+                      value={role}
+                      onChange={(val) => setRole(val as "buyer" | "seller")}
+                      options={[
+                        { label: "Buyer / Customer", value: "buyer" },
+                        { label: "Seller / Vendor", value: "seller" },
+                      ]}
+                    />
+                    {role === "seller" && (
+                      <Input
+                        label="Store Name"
+                        type="text"
+                        value={storeName}
+                        error={fieldErrors.storeName}
+                        onChange={(e) => setStoreName(e.target.value)}
+                        placeholder="My Tech Store"
+                      />
+                    )}
+                  </>
+                )}
 
-              <Button type="submit" fullWidth size="lg" disabled={loading}>
-                {loading ? "Please wait..." : mode === "login" ? "Sign In →" : "Create Account →"}
-              </Button>
-            </form>
+                <Input
+                  label="Email Address"
+                  type="email"
+                  value={email}
+                  error={fieldErrors.email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                />
+
+                <div className="relative">
+                  <Input
+                    label="Password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    error={fieldErrors.password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="pr-16"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    className="absolute right-3 top-[30px] text-[11px] font-semibold text-[#5B21B6] hover:underline"
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+
+                {mode === "login" && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("forgot");
+                        setResetStep("request");
+                        setFieldErrors({});
+                        setError("");
+                        setInfoMsg("");
+                      }}
+                      className="text-xs font-semibold text-[#5B21B6] hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
+
+                <Button type="submit" fullWidth size="lg" disabled={loading}>
+                  {loading ? "Please wait..." : mode === "login" ? "Sign In →" : "Create Account →"}
+                </Button>
+              </form>
+            )}
 
             <div className="border-t border-slate-200 pt-5">
               <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">

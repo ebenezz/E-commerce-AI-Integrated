@@ -15,9 +15,9 @@ function MobileBottomNavContent() {
   const totalItems = cart.reduce((acc, c) => acc + c.quantity, 0);
 
   const accountHref =
-    user?.role === "seller" ? "/seller" : user?.role === "admin" ? "/admin" : user ? "/orders" : "/login";
+    user?.role === "seller" ? "/seller" : user?.role === "admin" ? "/admin" : user ? "/profile" : "/login";
   const accountLabel =
-    user?.role === "seller" ? "Seller" : user?.role === "admin" ? "Admin" : user ? "Account" : "Sign In";
+    user?.role === "seller" ? "Seller" : user?.role === "admin" ? "Admin" : user ? "Profile" : "Sign In";
 
   const navItems = [
     {

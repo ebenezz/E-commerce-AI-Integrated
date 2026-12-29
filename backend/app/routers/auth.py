@@ -1,14 +1,37 @@
-from typing import Annotated
+from datetime import datetime, timedelta, timezone
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+import jwt
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import create_access_token, get_current_user, hash_password, verify_password
 from app.db.database import get_db
 from app.db.models import Notification, User, UserRole
 from app.schemas.schemas import TokenResponse, UserLogin, UserOut, UserRegister
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+    store_name: Optional[str] = Field(default=None, max_length=120)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=6, max_length=100)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=10)
+    new_password: str = Field(min_length=6, max_length=100)
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -68,3 +91,96 @@ def login(payload: UserLogin, db: Annotated[Session, Depends(get_db)]):
 @router.get("/me", response_model=UserOut)
 def get_me(current_user: Annotated[User, Depends(get_current_user)]):
     return UserOut.model_validate(current_user)
+
+
+@router.patch("/profile", response_model=UserOut)
+def update_profile(
+    payload: ProfileUpdateRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    setattr(current_user, "full_name", payload.full_name.strip())
+    if current_user.role == UserRole.SELLER and payload.store_name is not None:
+        setattr(current_user, "store_name", payload.store_name.strip() or None)
+    db.commit()
+    db.refresh(current_user)
+    return UserOut.model_validate(current_user)
+
+
+@router.post(
+    "/change-password",
+    responses={400: {"description": "Current password is incorrect"}},
+)
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    if not verify_password(payload.current_password, str(current_user.password_hash)):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    setattr(current_user, "password_hash", hash_password(payload.new_password))
+    db.add(
+        Notification(
+            user_id=current_user.id,
+            title="Password Updated",
+            body="Your account password was changed successfully.",
+        )
+    )
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/forgot-password")
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    db: Annotated[Session, Depends(get_db)],
+):
+    user = db.query(User).filter(User.email == payload.email.lower()).first()
+    if not user:
+        return {"ok": True, "message": "If an account exists for that email, a reset token has been generated."}
+
+    settings = get_settings()
+    expire = datetime.now(timezone.utc) + timedelta(minutes=15)
+    reset_token = jwt.encode(
+        {"sub": str(user.id), "purpose": "password_reset", "exp": expire},
+        settings.JWT_SECRET,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+    return {
+        "ok": True,
+        "message": "Reset token generated (valid for 15 minutes).",
+        "reset_token": reset_token,
+    }
+
+
+@router.post(
+    "/reset-password",
+    responses={400: {"description": "Invalid or expired reset token"}},
+)
+def reset_password(
+    payload: ResetPasswordRequest,
+    db: Annotated[Session, Depends(get_db)],
+):
+    settings = get_settings()
+    try:
+        data = jwt.decode(payload.token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        if data.get("purpose") != "password_reset":
+            raise ValueError("Invalid token purpose")
+        user_id = int(data["sub"])
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=400, detail="User not found")
+
+    setattr(user, "password_hash", hash_password(payload.new_password))
+    db.add(
+        Notification(
+            user_id=user.id,
+            title="Password Reset",
+            body="Your password was reset successfully.",
+        )
+    )
+    db.commit()
+    return {"ok": True}

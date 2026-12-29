@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { apiFetch, Order, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
+import { ProfilePanel } from "@/components/ProfilePanel";
 import {
   ActionMenu,
   Button,
@@ -443,6 +444,7 @@ export default function SellerDashboardPage() {
         { id: "orders", label: "Orders & Fulfillment", badge: orders.length },
         { id: "reviews", label: "Ratings & Reviews", badge: sellerReviews.length },
         { id: "messages", label: "Messages", badge: threads.length },
+        { id: "profile", label: "Profile & Security" },
       ]}
       headerAction={
         <Button size="sm" onClick={() => setShowCreateModal(true)}>
@@ -616,6 +618,8 @@ export default function SellerDashboardPage() {
         </Card>
       )}
 
+      {activeTab === "profile" && <ProfilePanel />}
+
       {activeTab === "messages" && (
         <Card>
           <CardHeader title="Buyer Messages" subtitle="Respond to customer inquiries inside Seller Hub" />
@@ -678,6 +682,8 @@ export default function SellerDashboardPage() {
           </div>
         </Card>
       )}
+
+      {activeTab === "profile" && <ProfilePanel />}
 
       <Modal open={showCreateModal} onClose={() => setShowCreateModal(false)} title="Create New Listing">
         <form noValidate onSubmit={handleCreateProduct} className="space-y-4">

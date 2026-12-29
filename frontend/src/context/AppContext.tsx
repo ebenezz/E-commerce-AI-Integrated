@@ -31,6 +31,7 @@ interface AppContextValue {
   refreshNotifications: () => Promise<void>;
   markNotificationRead: (id: number) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
+  updateUser: (updated: User) => void;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -177,6 +178,10 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
 
   const clearCart = useCallback(() => setCart([]), []);
 
+  const updateUser = useCallback((updated: User) => {
+    setUser(updated);
+  }, []);
+
   const value = useMemo<AppContextValue>(
     () => ({
       user,
@@ -194,6 +199,7 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
       refreshNotifications,
       markNotificationRead,
       markAllNotificationsRead,
+      updateUser,
     }),
     [
       user,
@@ -211,6 +217,7 @@ export function AppProvider({ children }: Readonly<{ children: React.ReactNode }
       refreshNotifications,
       markNotificationRead,
       markAllNotificationsRead,
+      updateUser,
     ]
   );
 
