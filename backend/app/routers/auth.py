@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 import jwt
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from app.core.config import get_settings
 from app.core.security import create_access_token, get_current_user, hash_password, verify_password
 from app.db.database import get_db
 from app.db.models import Notification, User, UserRole
+from app.services.email_service import is_smtp_configured, send_password_reset_email
 from app.schemas.schemas import TokenResponse, UserLogin, UserOut, UserRegister
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -133,11 +134,12 @@ def change_password(
 @router.post("/forgot-password")
 def forgot_password(
     payload: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
     db: Annotated[Session, Depends(get_db)],
 ):
     user = db.query(User).filter(User.email == payload.email.lower()).first()
     if not user:
-        return {"ok": True, "message": "If an account exists for that email, a reset token has been generated."}
+        return {"ok": True, "message": "If an account exists for that email, a password reset link has been sent."}
 
     settings = get_settings()
     expire = datetime.now(timezone.utc) + timedelta(minutes=15)
@@ -146,6 +148,23 @@ def forgot_password(
         settings.JWT_SECRET,
         algorithm=settings.JWT_ALGORITHM,
     )
+    if is_smtp_configured():
+        frontend_url = settings.FRONTEND_URL or "http://localhost:3000"
+        if not frontend_url.startswith(("http://", "https://")):
+            frontend_url = f"https://{frontend_url}"
+        reset_url = f"{frontend_url}/login?mode=forgot&token={reset_token}"
+        background_tasks.add_task(
+            send_password_reset_email,
+            str(user.email),
+            str(user.full_name),
+            reset_token,
+            reset_url,
+        )
+        return {
+            "ok": True,
+            "message": "If an account exists for that email, a password reset link has been sent (valid for 15 minutes).",
+        }
+
     return {
         "ok": True,
         "message": "Reset token generated (valid for 15 minutes).",

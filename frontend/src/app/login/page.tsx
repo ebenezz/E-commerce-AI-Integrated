@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
@@ -28,6 +28,19 @@ export default function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const qMode = params.get("mode");
+    const qToken = params.get("token");
+    if (qMode === "forgot") {
+      setMode("forgot");
+      if (qToken) {
+        setResetToken(qToken);
+        setResetStep("confirm");
+      }
+    }
+  }, []);
 
   const validate = () => {
     const errs: Record<string, string> = {};

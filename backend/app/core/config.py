@@ -23,6 +23,12 @@ class Settings:
     SUPABASE_URL: str = _clean_env("SUPABASE_URL", "").rstrip("/")
     SUPABASE_SERVICE_ROLE_KEY: str = _clean_env("SUPABASE_SERVICE_ROLE_KEY", "")
     SUPABASE_STORAGE_BUCKET: str = _clean_env("SUPABASE_STORAGE_BUCKET", "ecommerce-platform")
+    SMTP_HOST: str = _clean_env("SMTP_HOST", "smtp.gmail.com")
+    SMTP_PORT: int = int(_clean_env("SMTP_PORT", "587"))
+    SMTP_USER: str = _clean_env("SMTP_USER", "")
+    SMTP_PASSWORD: str = _clean_env("SMTP_PASSWORD", "").replace(" ", "")
+    SMTP_FROM_EMAIL: str = _clean_env("SMTP_FROM_EMAIL", "")
+    SMTP_FROM_NAME: str = _clean_env("SMTP_FROM_NAME", "ShopAI")
 
 
 @lru_cache

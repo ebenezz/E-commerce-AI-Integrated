@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.security import get_current_user, require_roles
 from app.db.database import get_db
 from app.db.models import Notification, Order, OrderItem, OrderStatus, Product, User, UserRole
+from app.services.email_service import is_smtp_configured, send_order_confirmation_email
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/orders", tags=["orders"])
@@ -138,6 +139,13 @@ def _build_order_from_cart(
         db.add(oi)
     db.commit()
     db.refresh(order)
+    if is_smtp_configured() and order.buyer and order.buyer.email:
+        send_order_confirmation_email(
+            str(order.buyer.email),
+            str(order.buyer.full_name or "Customer"),
+            int(order.id),
+            float(order.total_amount),
+        )
     return order, line_items_stripe
 
 
@@ -174,6 +182,13 @@ def _mark_order_paid(order: Order, db: Session) -> None:
             )
     db.commit()
     db.refresh(order)
+    if is_smtp_configured() and order.buyer and order.buyer.email:
+        send_order_confirmation_email(
+            str(order.buyer.email),
+            str(order.buyer.full_name or "Customer"),
+            int(order.id),
+            float(order.total_amount),
+        )
 
 
 @router.post(
@@ -468,4 +483,11 @@ def update_order_status(
     )
     db.commit()
     db.refresh(order)
+    if is_smtp_configured() and order.buyer and order.buyer.email:
+        send_order_confirmation_email(
+            str(order.buyer.email),
+            str(order.buyer.full_name or "Customer"),
+            int(order.id),
+            float(order.total_amount),
+        )
     return serialize_order(order)
