@@ -108,17 +108,16 @@ def _render_email_shell(badge: str, heading: str, body_html: str) -> str:
 </html>"""
 
 
-def send_password_reset_email(to_email: str, full_name: str, reset_token: str, reset_url: str) -> bool:
+def send_password_reset_otp_email(to_email: str, full_name: str, otp: str) -> bool:
     safe_name = html.escape(full_name or "there")
-    safe_url = html.escape(reset_url, quote=True)
-    safe_token = html.escape(reset_token)
+    safe_otp = html.escape(otp)
 
-    subject = "Reset your ShopAI password"
+    subject = f"{otp} is your ShopAI password reset code"
     text_body = (
         f"Hi {full_name},\n\n"
         "We received a request to reset your ShopAI password.\n"
-        f"Click this link (valid for 15 minutes): {reset_url}\n\n"
-        f"Or paste this reset token in the app:\n{reset_token}\n\n"
+        f"Your 6-digit verification code is: {otp}\n\n"
+        "This code expires in 10 minutes.\n"
         "If you did not request this, you can safely ignore this email."
     )
 
@@ -127,25 +126,15 @@ def send_password_reset_email(to_email: str, full_name: str, reset_token: str, r
         Hi <strong>{safe_name}</strong>,
       </p>
       <p style="margin:0 0 22px; font-size:15px; line-height:1.6; color:#334155;">
-        We received a request to reset the password for your ShopAI account. Click the button below to choose a new password. For your security, this link expires in <strong>15 minutes</strong>.
+        Use the 6-digit verification code below to reset your ShopAI account password. For your security, this code expires in <strong>10 minutes</strong>.
       </p>
 
-      <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 26px;">
-        <tr>
-          <td style="border-radius:999px; background-color:#5B21B6;">
-            <a href="{safe_url}" style="display:inline-block; padding:13px 28px; font-size:14px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:999px;">
-              Reset Password &rarr;
-            </a>
-          </td>
-        </tr>
-      </table>
-
-      <div style="background-color:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:16px; margin-bottom:20px;">
-        <p style="margin:0 0 8px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#64748b;">
-          Or paste this reset token
+      <div style="background-color:#f5f3ff; border:1px solid #ddd6fe; border-radius:16px; padding:22px 16px; margin-bottom:22px; text-align:center;">
+        <p style="margin:0 0 8px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; color:#6d28d9;">
+          Verification Code
         </p>
-        <p style="margin:0; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-size:12px; line-height:1.5; color:#1e293b; word-break:break-all;">
-          {safe_token}
+        <p style="margin:0; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-size:34px; font-weight:800; letter-spacing:8px; color:#5B21B6;">
+          {safe_otp}
         </p>
       </div>
 
@@ -154,8 +143,8 @@ def send_password_reset_email(to_email: str, full_name: str, reset_token: str, r
       </p>
     """
     html_body = _render_email_shell(
-        badge="Security",
-        heading="Reset Your Password",
+        badge="Security Code",
+        heading="Password Reset Code",
         body_html=body_html,
     )
     return send_email(to_email, subject, html_body, text_body)

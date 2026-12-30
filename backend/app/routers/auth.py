@@ -1,16 +1,18 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import secrets
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-import jwt
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import create_access_token, get_current_user, hash_password, verify_password
 from app.db.database import get_db
-from app.db.models import Notification, User, UserRole
-from app.services.email_service import is_smtp_configured, send_password_reset_email
+from app.db.models import Notification, PasswordResetOTP, User, UserRole
+from app.services.email_service import is_smtp_configured, send_password_reset_otp_email
 from app.schemas.schemas import TokenResponse, UserLogin, UserOut, UserRegister
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -31,8 +33,14 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    token: str = Field(min_length=10)
+    email: EmailStr
+    otp: str = Field(min_length=6, max_length=6)
     new_password: str = Field(min_length=6, max_length=100)
+
+
+def _hash_otp(otp: str) -> str:
+    secret = get_settings().JWT_SECRET.encode("utf-8")
+    return hmac.new(secret, otp.strip().encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -139,60 +147,83 @@ def forgot_password(
 ):
     user = db.query(User).filter(User.email == payload.email.lower()).first()
     if not user:
-        return {"ok": True, "message": "If an account exists for that email, a password reset link has been sent."}
+        return {
+            "ok": True,
+            "message": "If an account exists for that email, a 6-digit verification code has been sent.",
+        }
 
-    settings = get_settings()
-    expire = datetime.now(timezone.utc) + timedelta(minutes=15)
-    reset_token = jwt.encode(
-        {"sub": str(user.id), "purpose": "password_reset", "exp": expire},
-        settings.JWT_SECRET,
-        algorithm=settings.JWT_ALGORITHM,
+    # Invalidate any previous unused OTPs for this user
+    db.query(PasswordResetOTP).filter(
+        PasswordResetOTP.user_id == user.id,
+        PasswordResetOTP.used == False,  # noqa: E712
+    ).update({"used": True})
+
+    otp = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=10)
+    db.add(
+        PasswordResetOTP(
+            user_id=user.id,
+            otp_hash=_hash_otp(otp),
+            expires_at=expires_at,
+        )
     )
+    db.commit()
+
     if is_smtp_configured():
-        frontend_url = settings.FRONTEND_URL or "http://localhost:3000"
-        if not frontend_url.startswith(("http://", "https://")):
-            frontend_url = f"https://{frontend_url}"
-        reset_url = f"{frontend_url}/login?mode=forgot&token={reset_token}"
         background_tasks.add_task(
-            send_password_reset_email,
+            send_password_reset_otp_email,
             str(user.email),
             str(user.full_name),
-            reset_token,
-            reset_url,
+            otp,
         )
         return {
             "ok": True,
-            "message": "If an account exists for that email, a password reset link has been sent (valid for 15 minutes).",
+            "message": "If an account exists for that email, a 6-digit verification code has been sent (valid for 10 minutes).",
         }
 
     return {
         "ok": True,
-        "message": "Reset token generated (valid for 15 minutes).",
-        "reset_token": reset_token,
+        "message": "Demo mode: 6-digit verification code generated (valid for 10 minutes).",
+        "demo_otp": otp,
     }
 
 
 @router.post(
     "/reset-password",
-    responses={400: {"description": "Invalid or expired reset token"}},
+    responses={400: {"description": "Invalid or expired verification code"}},
 )
 def reset_password(
     payload: ResetPasswordRequest,
     db: Annotated[Session, Depends(get_db)],
 ):
-    settings = get_settings()
-    try:
-        data = jwt.decode(payload.token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
-        if data.get("purpose") != "password_reset":
-            raise ValueError("Invalid token purpose")
-        user_id = int(data["sub"])
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
-
-    user = db.query(User).filter(User.id == user_id).first()
+    user = db.query(User).filter(User.email == payload.email.lower()).first()
     if not user:
-        raise HTTPException(status_code=400, detail="User not found")
+        raise HTTPException(status_code=400, detail="Invalid or expired verification code")
 
+    record = (
+        db.query(PasswordResetOTP)
+        .filter(
+            PasswordResetOTP.user_id == user.id,
+            PasswordResetOTP.used == False,  # noqa: E712
+        )
+        .order_by(PasswordResetOTP.created_at.desc())
+        .first()
+    )
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    if not record or record.expires_at < now_utc:
+        raise HTTPException(status_code=400, detail="Invalid or expired verification code")
+
+    if int(record.attempts) >= 5:
+        setattr(record, "used", True)
+        db.commit()
+        raise HTTPException(status_code=400, detail="Too many incorrect attempts. Please request a new code.")
+
+    if not hmac.compare_digest(_hash_otp(payload.otp), str(record.otp_hash)):
+        setattr(record, "attempts", int(record.attempts) + 1)
+        db.commit()
+        raise HTTPException(status_code=400, detail="Invalid or expired verification code")
+
+    setattr(record, "used", True)
     setattr(user, "password_hash", hash_password(payload.new_password))
     db.add(
         Notification(

@@ -20,7 +20,7 @@ export default function LoginPage() {
   const [storeName, setStoreName] = useState("");
 
   // Forgot / Reset Password state
-  const [resetToken, setResetToken] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
   const [resetStep, setResetStep] = useState<"request" | "confirm">("request");
   const [newResetPassword, setNewResetPassword] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
@@ -31,14 +31,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const qMode = params.get("mode");
-    const qToken = params.get("token");
-    if (qMode === "forgot") {
+    if (params.get("mode") === "forgot") {
       setMode("forgot");
-      if (qToken) {
-        setResetToken(qToken);
-        setResetStep("confirm");
-      }
     }
   }, []);
 
@@ -99,15 +93,15 @@ export default function LoginPage() {
       setFieldErrors({});
       setLoading(true);
       try {
-        const res = await apiFetch<{ ok: boolean; message: string; reset_token?: string }>(
+        const res = await apiFetch<{ ok: boolean; message: string; demo_otp?: string }>(
           "/api/auth/forgot-password",
           { method: "POST", body: JSON.stringify({ email: email.trim() }) }
         );
-        if (res.reset_token) setResetToken(res.reset_token);
+        if (res.demo_otp) setResetOtp(res.demo_otp);
         setInfoMsg(res.message);
         setResetStep("confirm");
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not request reset");
+        setError(err instanceof Error ? err.message : "Could not request verification code");
       } finally {
         setLoading(false);
       }
@@ -115,7 +109,7 @@ export default function LoginPage() {
     }
 
     const errs: Record<string, string> = {};
-    if (!resetToken.trim()) errs.resetToken = "Reset token is required.";
+    if (!/^\d{6}$/.test(resetOtp.trim())) errs.resetOtp = "Enter the 6-digit verification code.";
     if (newResetPassword.length < 6) errs.newResetPassword = "Password must be at least 6 characters.";
     setFieldErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -124,14 +118,19 @@ export default function LoginPage() {
     try {
       await apiFetch("/api/auth/reset-password", {
         method: "POST",
-        body: JSON.stringify({ token: resetToken.trim(), new_password: newResetPassword }),
+        body: JSON.stringify({
+          email: email.trim(),
+          otp: resetOtp.trim(),
+          new_password: newResetPassword,
+        }),
       });
       setMode("login");
       setResetStep("request");
+      setResetOtp("");
       setNewResetPassword("");
       setInfoMsg("Password reset successfully! Please sign in with your new password.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid or expired reset token");
+      setError(err instanceof Error ? err.message : "Invalid or expired verification code");
     } finally {
       setLoading(false);
     }
@@ -223,7 +222,7 @@ export default function LoginPage() {
                   ? "Enter your credentials or use a 1-click demo account below."
                   : mode === "register"
                   ? "Join ShopAI as a buyer or launch your store as a seller."
-                  : "Request a reset token and set a new password."}
+                  : "Request a 6-digit verification code and set a new password."}
               </p>
             </div>
 
@@ -286,11 +285,13 @@ export default function LoginPage() {
                 ) : (
                   <>
                     <Input
-                      label="Reset Token"
-                      value={resetToken}
-                      error={fieldErrors.resetToken}
-                      onChange={(e) => setResetToken(e.target.value)}
-                      placeholder="Paste reset token"
+                      label="6-Digit Verification Code"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={resetOtp}
+                      error={fieldErrors.resetOtp}
+                      onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="123456"
                     />
                     <Input
                       label="New Password"
@@ -307,7 +308,7 @@ export default function LoginPage() {
                   {loading
                     ? "Please wait..."
                     : resetStep === "request"
-                    ? "Send Reset Token →"
+                    ? "Send 6-Digit Code →"
                     : "Reset Password →"}
                 </Button>
 
