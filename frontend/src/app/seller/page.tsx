@@ -72,6 +72,7 @@ export default function SellerDashboardPage() {
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");
   const [price, setPrice] = useState("");
+  const [currency, setCurrency] = useState<"USD" | "ETB">("USD");
   const [stock, setStock] = useState("10");
   const [imageUrl, setImageUrl] = useState("");
 
@@ -104,6 +105,7 @@ export default function SellerDashboardPage() {
   const [editDescription, setEditDescription] = useState("");
   const [editTags, setEditTags] = useState("");
   const [editPrice, setEditPrice] = useState("");
+  const [editCurrency, setEditCurrency] = useState<"USD" | "ETB">("USD");
   const [editStock, setEditStock] = useState("0");
   const [editImageUrl, setEditImageUrl] = useState("");
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
@@ -220,6 +222,7 @@ export default function SellerDashboardPage() {
             condition,
             brand_tier: brandTier,
             price: Number(price),
+            currency,
             stock: Number(stock),
             image_url: imageUrl || null,
             tags,
@@ -261,6 +264,7 @@ export default function SellerDashboardPage() {
     setEditDescription(p.description);
     setEditTags(p.tags);
     setEditPrice(String(p.price));
+    setEditCurrency(((p.currency || "USD").toUpperCase() === "ETB" ? "ETB" : "USD"));
     setEditStock(String(p.stock));
     setEditImageUrl(p.image_url || "");
     setEditErrors({});
@@ -290,6 +294,7 @@ export default function SellerDashboardPage() {
             condition: editCondition,
             brand_tier: editBrandTier,
             price: Number(editPrice),
+            currency: editCurrency,
             stock: Number(editStock),
             image_url: editImageUrl.trim() || null,
             tags: editTags.trim(),
@@ -943,14 +948,24 @@ export default function SellerDashboardPage() {
             onChange={(e) => setDescription(e.target.value)}
           />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Input
-              label="Price ($)"
+              label={`Price (${currency})`}
               type="number"
               step="0.01"
               value={price}
               error={formErrors.price}
               onChange={(e) => setPrice(e.target.value)}
+            />
+            <Dropdown
+              label="Currency"
+              fullWidth
+              value={currency}
+              onChange={(val) => setCurrency(val as "USD" | "ETB")}
+              options={[
+                { label: "USD ($)", value: "USD" },
+                { label: "ETB (Birr)", value: "ETB" },
+              ]}
             />
             <Input
               label="Stock"
@@ -1097,14 +1112,24 @@ export default function SellerDashboardPage() {
             onChange={(e) => setEditDescription(e.target.value)}
           />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Input
-              label="Price ($)"
+              label={`Price (${editCurrency})`}
               type="number"
               step="0.01"
               value={editPrice}
               error={editErrors.price}
               onChange={(e) => setEditPrice(e.target.value)}
+            />
+            <Dropdown
+              label="Currency"
+              fullWidth
+              value={editCurrency}
+              onChange={(val) => setEditCurrency(val as "USD" | "ETB")}
+              options={[
+                { label: "USD ($)", value: "USD" },
+                { label: "ETB (Birr)", value: "ETB" },
+              ]}
             />
             <Input
               label="Stock"

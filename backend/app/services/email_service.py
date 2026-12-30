@@ -150,19 +150,27 @@ def send_password_reset_otp_email(to_email: str, full_name: str, otp: str) -> bo
     return send_email(to_email, subject, html_body, text_body)
 
 
-def send_order_confirmation_email(to_email: str, full_name: str, order_id: int, total_amount: float) -> bool:
+def send_order_confirmation_email(
+    to_email: str,
+    full_name: str,
+    order_id: int,
+    total_amount: float,
+    currency: str = "USD",
+) -> bool:
     settings = get_settings()
     frontend_url = settings.FRONTEND_URL
     if frontend_url and not frontend_url.startswith(("http://", "https://")):
         frontend_url = f"https://{frontend_url}"
     orders_url = html.escape(f"{frontend_url}/orders", quote=True) if frontend_url else ""
     safe_name = html.escape(full_name or "Valued Customer")
+    cur = (currency or "USD").upper()
+    formatted_total = f"ETB {total_amount:,.2f}" if cur == "ETB" else f"${total_amount:,.2f}"
 
     subject = f"ShopAI Order #{order_id} Confirmed"
     track_line = f"Track your order here: {frontend_url}/orders\n" if frontend_url else ""
     text_body = (
         f"Hi {full_name},\n\n"
-        f"Thank you for your order! Order #{order_id} (${total_amount:.2f}) has been confirmed and is being prepared.\n"
+        f"Thank you for your order! Order #{order_id} ({formatted_total}) has been confirmed and is being prepared.\n"
         f"{track_line}"
     )
 
@@ -206,7 +214,7 @@ def send_order_confirmation_email(to_email: str, full_name: str, order_id: int, 
                   #{order_id}
                 </td>
                 <td align="right" style="font-size:18px; font-weight:800; color:#5B21B6;">
-                  ${total_amount:.2f}
+                  {formatted_total}
                 </td>
               </tr>
               <tr>

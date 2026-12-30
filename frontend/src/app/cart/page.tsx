@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, formatPrice } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import { Button, Card, Input } from "@/components/ui";
 
@@ -13,10 +13,35 @@ export default function CartPage() {
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"stripe" | "chapa">("chapa");
+  const [paymentCurrency, setPaymentCurrency] = useState<"USD" | "ETB">("ETB");
+  const [etbRate, setEtbRate] = useState<number>(125);
+  const [rateSource, setRateSource] = useState<string>("fallback");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  useEffect(() => {
+    apiFetch<{ ETB: number; source: string }>("/api/orders/exchange-rates")
+      .then((res) => {
+        if (res.ETB > 0) {
+          setEtbRate(res.ETB);
+          setRateSource(res.source);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const convertPrice = (amount: number, fromCurrency?: string) => {
+    const src = (fromCurrency || "USD").toUpperCase();
+    if (src === paymentCurrency) return amount;
+    if (src === "USD" && paymentCurrency === "ETB") return Math.round(amount * etbRate * 100) / 100;
+    if (src === "ETB" && paymentCurrency === "USD") return Math.round((amount / etbRate) * 100) / 100;
+    return amount;
+  };
+
+  const subtotal = cart.reduce(
+    (sum, item) => sum + convertPrice(item.product.price, item.product.currency) * item.quantity,
+    0
+  );
 
   if (!ready) {
     return <div className="w-full p-8 text-slate-500">Loading cart...</div>;
@@ -56,11 +81,12 @@ export default function CartPage() {
             items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity })),
             shipping_address: address.trim(),
             payment_method: paymentMethod,
+            payment_currency: paymentCurrency,
           }),
         },
         token
       );
-      window.location.href = res.checkout_url;
+      globalThis.location.href = res.checkout_url;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Checkout failed");
       setLoading(false);
@@ -99,7 +125,14 @@ export default function CartPage() {
                   <Link href={`/products/${product.id}`} className="font-semibold text-slate-900 hover:text-[#5B21B6]">
                     {product.title}
                   </Link>
-                  <p className="text-xs text-slate-500">${product.price.toFixed(2)} each</p>
+                  <p className="text-xs text-slate-500">
+                    {formatPrice(product.price, product.currency)} each
+                    {(product.currency || "USD").toUpperCase() !== paymentCurrency && (
+                      <span className="ml-1.5 text-[#5B21B6]">
+                        (≈ {formatPrice(convertPrice(product.price, product.currency), paymentCurrency)})
+                      </span>
+                    )}
+                  </p>
                 </div>
               </div>
 
@@ -141,8 +174,38 @@ export default function CartPage() {
         <form noValidate onSubmit={handleCheckout} className="h-fit rounded-2xl border border-slate-200 bg-white p-5 space-y-4 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">Order Summary</h2>
           <div className="flex justify-between text-sm">
-            <span className="text-slate-600">Subtotal</span>
-            <span className="font-bold text-slate-900">${subtotal.toFixed(2)}</span>
+            <span className="text-slate-600">Subtotal ({paymentCurrency})</span>
+            <span className="font-bold text-slate-900">{formatPrice(subtotal, paymentCurrency)}</span>
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Exchange rate: 1 USD = {etbRate.toFixed(2)} ETB ({rateSource})
+          </p>
+
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Payment Currency
+            </span>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(
+                [
+                  { code: "ETB", label: "ETB (Birr)" },
+                  { code: "USD", label: "USD ($)" },
+                ] as const
+              ).map((c) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  onClick={() => setPaymentCurrency(c.code)}
+                  className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    paymentCurrency === c.code
+                      ? "border-[#5B21B6] bg-violet-50/70 text-[#5B21B6] ring-1 ring-[#5B21B6]"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <Input
@@ -189,9 +252,10 @@ export default function CartPage() {
           {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
 
           <Button type="submit" fullWidth size="lg" disabled={loading}>
-            {loading
-              ? `Redirecting to ${paymentMethod === "chapa" ? "Chapa" : "Stripe"}...`
-              : `Proceed to ${paymentMethod === "chapa" ? "Chapa" : "Stripe"} Checkout →`}
+            {(() => {
+              const gw = paymentMethod === "chapa" ? "Chapa" : "Stripe";
+              return loading ? `Redirecting to ${gw}...` : `Proceed to ${gw} Checkout →`;
+            })()}
           </Button>
         </form>
       </div>

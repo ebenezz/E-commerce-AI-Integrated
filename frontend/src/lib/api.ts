@@ -23,6 +23,7 @@ export interface Product {
   condition: "new" | "like_new" | "good" | "fair";
   brand_tier: "budget" | "standard" | "premium";
   price: number;
+  currency: "USD" | "ETB";
   stock: number;
   image_url?: string | null;
   tags: string;
@@ -58,6 +59,7 @@ export interface Order {
   buyer_email?: string | null;
   status: "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
   total_amount: number;
+  currency?: "USD" | "ETB";
   shipping_address: string;
   payment_status: string;
   stripe_session_id?: string | null;
@@ -100,6 +102,14 @@ export interface Complaint {
   admin_note: string;
   created_at: string;
   updated_at: string;
+}
+
+export function formatPrice(amount: number, currency: string = "USD"): string {
+  const cur = (currency || "USD").toUpperCase();
+  if (cur === "ETB") {
+    return `ETB ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  return `$${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export async function apiFetch<T>(

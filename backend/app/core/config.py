@@ -18,6 +18,7 @@ class Settings:
     STRIPE_WEBHOOK_SECRET: str = _clean_env("STRIPE_WEBHOOK_SECRET", "")
     CHAPA_SECRET_KEY: str = _clean_env("CHAPA_SECRET_KEY", "")
     CHAPA_CURRENCY: str = _clean_env("CHAPA_CURRENCY", "ETB")
+    USD_TO_ETB_RATE: float = float(_clean_env("USD_TO_ETB_RATE", "125.0"))
     GEMINI_API_KEY: str = _clean_env("GEMINI_API_KEY", "")
     FRONTEND_URL: str = _clean_env("FRONTEND_URL", "").rstrip("/")
     SUPABASE_URL: str = _clean_env("SUPABASE_URL", "").rstrip("/")

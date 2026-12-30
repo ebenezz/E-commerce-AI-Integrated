@@ -2,11 +2,11 @@
 
 import React from "react";
 import Link from "next/link";
-import { Product } from "@/lib/api";
+import { formatPrice, Product } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import { Button, Card } from "@/components/ui";
 
-export function ProductCard({ product, badge }: { product: Product; badge?: string }) {
+export function ProductCard({ product, badge }: Readonly<{ product: Product; badge?: string }>) {
   const { addToCart } = useApp();
 
   return (
@@ -53,7 +53,7 @@ export function ProductCard({ product, badge }: { product: Product; badge?: stri
 
         <div className="mt-auto pt-3 space-y-2.5">
           <div className="flex items-baseline justify-between">
-            <span className="text-lg font-extrabold text-slate-900">${product.price.toFixed(2)}</span>
+            <span className="text-lg font-extrabold text-slate-900">{formatPrice(product.price, product.currency)}</span>
             <span className="text-[11px] text-slate-400">{product.stock} in stock</span>
           </div>
           <Button

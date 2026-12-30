@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { apiFetch, Product, Review } from "@/lib/api";
+import { apiFetch, formatPrice, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import { ProductCard } from "@/components/ProductCard";
 import { Button, Input, StarRating, Textarea } from "@/components/ui";
@@ -114,7 +114,7 @@ function ProductDetailContent() {
           <h1 className="text-3xl font-bold text-slate-900">{product.title}</h1>
 
           <div className="flex items-center gap-3">
-            <span className="text-2xl font-bold text-slate-900">${product.price.toFixed(2)}</span>
+            <span className="text-2xl font-bold text-slate-900">{formatPrice(product.price, product.currency)}</span>
             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
               {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
             </span>

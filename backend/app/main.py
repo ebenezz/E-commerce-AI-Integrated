@@ -11,7 +11,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from app.core.config import get_settings  # noqa: E402
-from app.db.database import Base, SessionLocal, engine  # noqa: E402
+from app.db.database import Base, SessionLocal, engine, ensure_schema_columns  # noqa: E402
 from app.db.models import Product  # noqa: E402
 from app.routers import admin, ai, auth, complaints, messages, ml, notifications, orders, products, reviews  # noqa: E402
 from models.predictor import ml_predictor  # noqa: E402
@@ -22,6 +22,7 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_schema_columns()
     db = SessionLocal()
     try:
         active = db.query(Product).filter(Product.is_active == True).all()  # noqa: E712

@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { apiFetch, Order } from "@/lib/api";
+import { apiFetch, formatPrice, Order } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 
 function CheckoutSuccessContent() {
@@ -24,11 +24,10 @@ function CheckoutSuccessContent() {
     if (txRef) qs.set("tx_ref", txRef);
     if (provider) qs.set("provider", provider);
     const queryStr = qs.toString();
-    apiFetch<Order>(
-      `/api/orders/${orderId}/confirm${queryStr ? `?${queryStr}` : ""}`,
-      { method: "POST" },
-      token
-    )
+    const confirmPath = queryStr
+      ? `/api/orders/${orderId}/confirm?${queryStr}`
+      : `/api/orders/${orderId}/confirm`;
+    apiFetch<Order>(confirmPath, { method: "POST" }, token)
       .then((o) => {
         setOrder(o);
         clearCart();
@@ -55,9 +54,13 @@ function CheckoutSuccessContent() {
         </div>
         <h1 className="text-2xl font-extrabold text-slate-900">Order Placed Successfully!</h1>
         <p className="mt-2 text-sm text-slate-600">
-          {order
-            ? `Order #${order.id} ($${order.total_amount.toFixed(2)}) is confirmed and being prepared.`
-            : `Confirming your ${provider === "chapa" ? "Chapa" : "Stripe"} payment...`}
+          {(() => {
+            if (order) {
+              return `Order #${order.id} (${formatPrice(order.total_amount, order.currency)}) is confirmed and being prepared.`;
+            }
+            const gw = provider === "chapa" ? "Chapa" : "Stripe";
+            return `Confirming your ${gw} payment...`;
+          })()}
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link

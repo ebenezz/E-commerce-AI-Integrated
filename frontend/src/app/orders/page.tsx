@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { apiFetch, Complaint, Order } from "@/lib/api";
+import { apiFetch, Complaint, formatPrice, Order } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import { Button, Card, Dropdown, Input, Modal, SearchIcon, Textarea } from "@/components/ui";
 
@@ -310,7 +310,9 @@ export default function OrdersPage() {
                       >
                         Submit Complaint
                       </Button>
-                      <span className="text-lg font-extrabold text-slate-900">${order.total_amount.toFixed(2)}</span>
+                      <span className="text-lg font-extrabold text-slate-900">
+                        {formatPrice(order.total_amount, order.currency)}
+                      </span>
                     </div>
                   </div>
 

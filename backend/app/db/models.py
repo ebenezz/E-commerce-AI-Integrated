@@ -78,6 +78,7 @@ class Product(Base):
     condition = Column(Enum(ProductCondition), default=ProductCondition.NEW, nullable=False)
     brand_tier = Column(String(40), default="standard", nullable=False)  # budget, standard, premium
     price = Column(Float, nullable=False)
+    currency = Column(String(10), default="USD", nullable=False)
     stock = Column(Integer, default=10, nullable=False)
     image_url = Column(String(500), nullable=True)
     tags = Column(String(300), default="", nullable=False)
@@ -96,6 +97,7 @@ class Order(Base):
     buyer_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     status = Column(Enum(OrderStatus), default=OrderStatus.PENDING, nullable=False)
     total_amount = Column(Float, nullable=False)
+    currency = Column(String(10), default="USD", nullable=False)
     shipping_address = Column(String(300), nullable=False)
     stripe_session_id = Column(String(255), nullable=True, index=True)
     payment_status = Column(String(50), default="unpaid", nullable=False)
