@@ -337,7 +337,7 @@ export default function OrdersPage() {
                           </Link>
                         </div>
                         <span className="shrink-0 font-semibold text-slate-900">
-                          ${(item.unit_price * item.quantity).toFixed(2)}
+                          {formatPrice(item.unit_price * item.quantity, order.currency)}
                         </span>
                       </div>
                     ))}

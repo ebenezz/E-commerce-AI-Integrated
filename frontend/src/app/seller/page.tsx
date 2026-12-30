@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { API_BASE, apiFetch, Order, Product, Review } from "@/lib/api";
+import { API_BASE, apiFetch, formatPrice, Order, Product, Review } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import {
   ActionMenu,
@@ -421,7 +421,7 @@ export default function SellerDashboardPage() {
 
   const orderColumns: TableColumn<Order>[] = [
     { key: "id", header: "Order", render: (o) => <span className="font-bold text-slate-900">#{o.id}</span> },
-    { key: "total", header: "Amount", render: (o) => <span className="font-semibold">${o.total_amount.toFixed(2)}</span> },
+    { key: "total", header: "Amount", render: (o) => <span className="font-semibold">{formatPrice(o.total_amount, o.currency)}</span> },
     {
       key: "payment",
       header: "Payment",
@@ -471,7 +471,7 @@ export default function SellerDashboardPage() {
       ),
     },
     { key: "category", header: "Category", render: (p) => <span className="text-xs text-slate-500">{p.category}</span> },
-    { key: "price", header: "Price", render: (p) => <span className="font-bold">${p.price.toFixed(2)}</span> },
+    { key: "price", header: "Price", render: (p) => <span className="font-bold">{formatPrice(p.price, p.currency)}</span> },
     {
       key: "rating",
       header: "Rating",
@@ -1226,12 +1226,12 @@ export default function SellerDashboardPage() {
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-slate-900">{item.product_title}</p>
                       <p className="text-xs text-slate-500">
-                        {item.quantity} × ${item.unit_price.toFixed(2)}
+                        {item.quantity} × {formatPrice(item.unit_price, viewingOrder.currency)}
                       </p>
                     </div>
                   </div>
                   <span className="font-bold text-slate-900">
-                    ${(item.quantity * item.unit_price).toFixed(2)}
+                    {formatPrice(item.quantity * item.unit_price, viewingOrder.currency)}
                   </span>
                 </div>
               ))}
@@ -1239,7 +1239,7 @@ export default function SellerDashboardPage() {
 
             <div className="flex items-center justify-between border-t border-slate-100 pt-3">
               <span className="font-semibold text-slate-600">Total</span>
-              <span className="text-lg font-extrabold text-slate-900">${viewingOrder.total_amount.toFixed(2)}</span>
+              <span className="text-lg font-extrabold text-slate-900">{formatPrice(viewingOrder.total_amount, viewingOrder.currency)}</span>
             </div>
           </div>
         )}
@@ -1271,7 +1271,7 @@ export default function SellerDashboardPage() {
               </div>
               <div>
                 <p className="text-slate-500">Price</p>
-                <p className="font-bold text-[#5B21B6]">${viewingProduct.price.toFixed(2)}</p>
+                <p className="font-bold text-[#5B21B6]">{formatPrice(viewingProduct.price, viewingProduct.currency)}</p>
               </div>
               <div>
                 <p className="text-slate-500">Stock</p>

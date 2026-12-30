@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { apiFetch, Complaint, Order, Product, User, UserRole } from "@/lib/api";
+import { apiFetch, Complaint, formatPrice, Order, Product, User, UserRole } from "@/lib/api";
 import { useApp } from "@/context/AppContext";
 import {
   ActionMenu,
@@ -742,7 +742,7 @@ export default function AdminDashboardPage() {
         </div>
       ),
     },
-    { key: "price", header: "Price", render: (p) => <span className="font-bold">${p.price.toFixed(2)}</span> },
+    { key: "price", header: "Price", render: (p) => <span className="font-bold">{formatPrice(p.price, p.currency)}</span> },
     {
       key: "orders",
       header: "Orders",
@@ -801,7 +801,7 @@ export default function AdminDashboardPage() {
         </span>
       ),
     },
-    { key: "total", header: "Total", render: (o) => <span className="font-bold">${o.total_amount.toFixed(2)}</span> },
+    { key: "total", header: "Total", render: (o) => <span className="font-bold">{formatPrice(o.total_amount, o.currency)}</span> },
     {
       key: "actions",
       header: "Actions",
@@ -1558,7 +1558,7 @@ export default function AdminDashboardPage() {
               </div>
               <div>
                 <p className="text-slate-500">Price</p>
-                <p className="font-bold text-[#5B21B6]">${viewingProduct.price.toFixed(2)}</p>
+                <p className="font-bold text-[#5B21B6]">{formatPrice(viewingProduct.price, viewingProduct.currency)}</p>
               </div>
               <div>
                 <p className="text-slate-500">Stock</p>
@@ -1635,18 +1635,18 @@ export default function AdminDashboardPage() {
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-slate-900">{item.product_title}</p>
                       <p className="text-xs text-slate-500">
-                        {item.quantity} × ${item.unit_price.toFixed(2)}
+                        {item.quantity} × {formatPrice(item.unit_price, viewingOrder.currency)}
                       </p>
                     </div>
                   </div>
-                  <span className="font-bold text-slate-900">${(item.quantity * item.unit_price).toFixed(2)}</span>
+                  <span className="font-bold text-slate-900">{formatPrice(item.quantity * item.unit_price, viewingOrder.currency)}</span>
                 </div>
               ))}
             </div>
 
             <div className="flex items-center justify-between border-t border-slate-100 pt-3">
               <span className="font-semibold text-slate-600">Total</span>
-              <span className="text-lg font-extrabold text-slate-900">${viewingOrder.total_amount.toFixed(2)}</span>
+              <span className="text-lg font-extrabold text-slate-900">{formatPrice(viewingOrder.total_amount, viewingOrder.currency)}</span>
             </div>
           </div>
         )}
