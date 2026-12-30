@@ -152,17 +152,33 @@ def send_password_reset_otp_email(to_email: str, full_name: str, otp: str) -> bo
 
 def send_order_confirmation_email(to_email: str, full_name: str, order_id: int, total_amount: float) -> bool:
     settings = get_settings()
-    frontend_url = settings.FRONTEND_URL or "http://localhost:3000"
-    if not frontend_url.startswith(("http://", "https://")):
+    frontend_url = settings.FRONTEND_URL
+    if frontend_url and not frontend_url.startswith(("http://", "https://")):
         frontend_url = f"https://{frontend_url}"
-    orders_url = html.escape(f"{frontend_url}/orders", quote=True)
+    orders_url = html.escape(f"{frontend_url}/orders", quote=True) if frontend_url else ""
     safe_name = html.escape(full_name or "Valued Customer")
 
     subject = f"ShopAI Order #{order_id} Confirmed"
+    track_line = f"Track your order here: {frontend_url}/orders\n" if frontend_url else ""
     text_body = (
         f"Hi {full_name},\n\n"
         f"Thank you for your order! Order #{order_id} (${total_amount:.2f}) has been confirmed and is being prepared.\n"
-        f"Track your order here: {frontend_url}/orders\n"
+        f"{track_line}"
+    )
+
+    cta_html = (
+        f"""
+      <table role="presentation" cellspacing="0" cellpadding="0">
+        <tr>
+          <td style="border-radius:999px; background-color:#5B21B6;">
+            <a href="{orders_url}" style="display:inline-block; padding:13px 28px; font-size:14px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:999px;">
+              Track Your Order &rarr;
+            </a>
+          </td>
+        </tr>
+      </table>"""
+        if orders_url
+        else ""
     )
 
     body_html = f"""
@@ -205,15 +221,7 @@ def send_order_confirmation_email(to_email: str, full_name: str, order_id: int, 
         </tr>
       </table>
 
-      <table role="presentation" cellspacing="0" cellpadding="0">
-        <tr>
-          <td style="border-radius:999px; background-color:#5B21B6;">
-            <a href="{orders_url}" style="display:inline-block; padding:13px 28px; font-size:14px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:999px;">
-              Track Your Order &rarr;
-            </a>
-          </td>
-        </tr>
-      </table>
+      {cta_html}
     """
     html_body = _render_email_shell(
         badge="Order Confirmed",

@@ -19,7 +19,7 @@ class Settings:
     CHAPA_SECRET_KEY: str = _clean_env("CHAPA_SECRET_KEY", "")
     CHAPA_CURRENCY: str = _clean_env("CHAPA_CURRENCY", "ETB")
     GEMINI_API_KEY: str = _clean_env("GEMINI_API_KEY", "")
-    FRONTEND_URL: str = _clean_env("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+    FRONTEND_URL: str = _clean_env("FRONTEND_URL", "").rstrip("/")
     SUPABASE_URL: str = _clean_env("SUPABASE_URL", "").rstrip("/")
     SUPABASE_SERVICE_ROLE_KEY: str = _clean_env("SUPABASE_SERVICE_ROLE_KEY", "")
     SUPABASE_STORAGE_BUCKET: str = _clean_env("SUPABASE_STORAGE_BUCKET", "ecommerce-platform")

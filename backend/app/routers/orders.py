@@ -1,6 +1,7 @@
 import json
 import logging
 from typing import Annotated, Literal, Optional
+from urllib.parse import urlsplit
 import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -83,11 +84,21 @@ def serialize_order(order: Order) -> OrderOut:
     )
 
 
-def _normalize_frontend_url(raw_url: str) -> str:
-    url = raw_url or "http://localhost:3000"
-    if not url.startswith(("http://", "https://")):
-        return f"https://{url}"
-    return url
+def _resolve_frontend_url(request: Request, configured_url: str) -> str:
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    if origin.startswith(("http://", "https://")):
+        return origin
+    referer = (request.headers.get("referer") or "").strip()
+    if referer.startswith(("http://", "https://")):
+        parsed = urlsplit(referer)
+        if parsed.scheme and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+    if configured_url:
+        return configured_url if configured_url.startswith(("http://", "https://")) else f"https://{configured_url}"
+    raise HTTPException(
+        status_code=500,
+        detail="FRONTEND_URL is not configured and request Origin header is missing.",
+    )
 
 
 def _build_order_from_cart(
@@ -201,6 +212,7 @@ def _mark_order_paid(order: Order, db: Session) -> None:
 )
 def create_checkout(
     payload: CheckoutRequest,
+    request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ):
@@ -208,7 +220,7 @@ def create_checkout(
     order, line_items_stripe = _build_order_from_cart(
         payload.items, payload.shipping_address, int(current_user.id), db
     )
-    frontend_url = _normalize_frontend_url(settings.FRONTEND_URL)
+    frontend_url = _resolve_frontend_url(request, settings.FRONTEND_URL)
 
     if payload.payment_method == "chapa":
         tx_ref = f"shopai-order-{order.id}-{uuid.uuid4().hex[:8]}"
