@@ -7,17 +7,28 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-GEMINI_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
+GEMINI_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+
+_cached_client: genai.Client | None = None
+_cached_api_key: str = ""
+
+
+def _get_client(api_key: str) -> genai.Client:
+    global _cached_client, _cached_api_key
+    if _cached_client is None or _cached_api_key != api_key:
+        _cached_client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=10000),
+        )
+        _cached_api_key = api_key
+    return _cached_client
 
 
 def _call_gemini(prompt: str) -> tuple[str, str] | None:
     settings = get_settings()
     if not settings.GEMINI_API_KEY:
         return None
-    client = genai.Client(
-        api_key=settings.GEMINI_API_KEY,
-        http_options=types.HttpOptions(timeout=8000),
-    )
+    client = _get_client(settings.GEMINI_API_KEY)
     for model_name in GEMINI_MODELS:
         try:
             response = client.models.generate_content(

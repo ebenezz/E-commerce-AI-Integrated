@@ -51,7 +51,7 @@ function AiAssistantWidgetContent() {
     setInput("");
     setLoading(true);
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 12000);
+    const timer = window.setTimeout(() => controller.abort(), 15000);
     try {
       const res = await apiFetch<{ reply: string; recommended_product_ids: number[] }>(
         "/api/ai/chat",
